@@ -129,6 +129,20 @@ for (const [n, atteso] of [['prova.md', /Titolo/], ['prova.csv', /Taino/], ['pro
 }
 assert.equal(await page.evaluate(() => window.violato), undefined)
 
+// Dopo "Fine" lo strato dell'evidenziatore non deve restare
+await apri('prova.pdf')
+await page.click('#btn-modifica')
+await page.click('text=Evidenzia')
+await page.getByRole('button', { name: 'Fine' }).click()
+assert.equal(await page.locator('.disegno').count(), 0)
+
+// Numeri all'italiana e testo in codifica UTF-16
+const { comeNumero } = await import('../src/celle.js')
+for (const [v, n] of [['1.000', '1000'], ['1.234,5', '1234.5'], ['1,000', '1.000'], ['1.5', '1.5'], ['007', null]]) assert.equal(comeNumero(v), n, v)
+scrivi('be.txt', Buffer.from('\ufeffperché', 'utf16le').swap16())
+await apri('be.txt')
+assert.match(await testo(), /perché/)
+
 // Scorrimento, colori, pagina intera
 await apri('prova.pdf')
 for (const nome of ['Sfoglia →', 'Una pagina per volta', 'Continuo ↓']) {

@@ -16,7 +16,9 @@ export const evidenzia = (dati, pagina, [x1, y1], [x2, y2]) => cambia(dati, doc 
 export const scriviTesto = (dati, pagina, [x, y], testo) => cambia(dati, async doc => {
   const font = await doc.embedFont(StandardFonts.Helvetica)
   const ammessi = new Set(font.getCharacterSet())
-  const pulito = [...testo].map(c => (c === '\n' || ammessi.has(c.codePointAt(0)) ? c : '?')).join('')
+  const pulito = testo.replace(/\r/g, '')
+  const estranei = [...new Set([...pulito].filter(c => c !== '\n' && !ammessi.has(c.codePointAt(0))))]
+  if (estranei.length) throw new Error(`Nel PDF non posso scrivere: ${estranei.join(' ')}`)
   const p = doc.getPage(pagina)
   p.drawText(pulito, { x, y, size: 13, font, color: rgb(0.1, 0.2, 0.55), rotate: degrees(p.getRotation().angle), lineHeight: 16 })
 })

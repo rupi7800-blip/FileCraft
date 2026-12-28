@@ -22,8 +22,18 @@ export function segmentiDaElemento(pagina) {
   })
 }
 
+export function eUtf8(dati) {
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(dati)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function decodifica(dati) {
   if (dati[0] === 0xff && dati[1] === 0xfe) return new TextDecoder('utf-16le').decode(dati)
+  if (dati[0] === 0xfe && dati[1] === 0xff) return new TextDecoder('utf-16be').decode(dati)
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(dati)
   } catch {

@@ -1,6 +1,6 @@
 import './stile.css'
 import * as ponte from './ponte.js'
-import { crea, decodifica } from './comune.js'
+import { crea, decodifica, eUtf8 } from './comune.js'
 import { tipoDi, estensione, mimeDi } from './formati.js'
 import { apriTesti } from './office.js'
 import { salvaCelle } from './celle.js'
@@ -10,7 +10,13 @@ const pagine = $('pagine')
 const editore = $('editore')
 
 const memoria = {
-  leggi: (chiave, valore) => JSON.parse(localStorage.getItem(chiave) ?? 'null') ?? valore,
+  leggi(chiave, valore) {
+    try {
+      return JSON.parse(localStorage.getItem(chiave) ?? 'null') ?? valore
+    } catch {
+      return valore
+    }
+  },
   scrivi: (chiave, valore) => localStorage.setItem(chiave, JSON.stringify(valore))
 }
 const scelte = { tema: 'salvia', scorrimento: 'verticale', ...memoria.leggi('scelte', {}) }
@@ -24,6 +30,18 @@ let modifica = null // { salva(), attrezzi }
 let annulla = []
 let strumentoPdf = null
 let cellaScelta = null
+let occupato = false
+
+/** Un'operazione sul file per volta: due tocchi ravvicinati non si pestano i piedi. */
+async function esclusiva(fn) {
+  if (occupato) return avvisa('Un momento, sto ancora lavorando')
+  occupato = true
+  try {
+    return await fn()
+  } finally {
+    occupato = false
+  }
+}
 
 // ---------- Avvisi e riquadri ----------
 
@@ -374,12 +392,21 @@ function pulsantiSalva(prepara) {
   ]
 }
 
-async function salva(prepara, copia) {
+const salva = (prepara, copia) => esclusiva(() => salvaOra(prepara, copia))
+
+async function salvaOra(prepara, copia) {
   const dati = await prepara()
   if (!dati) return
   if (copia) {
     const nome = file.nome.replace(/(\.[^.]+)?$/, ' (modificato)$1')
-    if (await ponte.salvaCome(nome, mimeDi(file.nome), dati) === null) return
+    const uri = await ponte.salvaCome(nome, mimeDi(file.nome), dati)
+    if (uri === null) return
+    // Da qui in poi si lavora sulla copia: l'originale non viene più toccato.
+    file.uri = uri
+    file.nome = nome
+    $('titolo').textContent = nome
+    $('btn-cartella').hidden = !(ponte.nativo && uri)
+    ricorda(file)
   } else {
     if (!confirm(`Sovrascrivo «${file.nome}»?`)) return
     await ponte.salva(file.uri, dati)
@@ -398,6 +425,7 @@ function esciModifica() {
   annulla = []
   strumentoPdf = null
   cellaScelta = null
+  pagine.querySelectorAll('.disegno').forEach(s => s.remove())
   editore.hidden = true
   editore.replaceChildren()
   pagine.hidden = false
@@ -452,6 +480,7 @@ function modificaTutto() {
   const bom = file.dati[0] === 0xef && file.dati[1] === 0xbb
   const windows = testo.includes('\r\n')
   const area = areaDiTesto('tutto', testo)
+  if (!eUtf8(file.dati)) avvisa('Questo testo usa una codifica vecchia: salvando diventa UTF-8')
   mostraEditore(area)
   barraStrumenti(...pulsantiSalva(() => {
     const t = windows ? area.value.replace(/\n/g, '\r\n') : area.value
@@ -524,13 +553,13 @@ async function modificaPdf() {
     throw new Error('Questo PDF è protetto o particolare: si può leggere ma non modificare')
   }
   const op = vista.modifiche
-  const applica = async fn => {
+  const applica = fn => esclusiva(async () => {
     const nuovi = await fn()
     annulla = [...annulla.slice(-7), file.dati]
     file.dati = nuovi
     sporco = true
     await disegna()
-  }
+  })
   modifica.applica = applica
   const strumento = (nome, testo) => bottone(testo, b => {
     strumentoPdf = strumentoPdf === nome ? null : nome

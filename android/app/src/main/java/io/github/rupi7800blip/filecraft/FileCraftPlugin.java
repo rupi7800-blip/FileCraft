@@ -174,20 +174,49 @@ public class FileCraftPlugin extends Plugin {
         }
     }
 
-    private void scrivi(String id, Uri uri) throws IOException {
-        File da = temporaneo(id);
+    private void copiaSu(File da, Uri uri) throws IOException {
         try (InputStream in = new FileInputStream(da);
              OutputStream out = getContext().getContentResolver().openOutputStream(uri, "wt")) {
             travasa(in, out);
         }
-        da.delete();
+    }
+
+    private void scrivi(String id, Uri uri) throws IOException {
+        File da = temporaneo(id);
+        try {
+            copiaSu(da, uri);
+        } finally {
+            da.delete();
+        }
+    }
+
+    // Sovrascrive un file esistente tenendo da parte l'originale: se qualcosa va storto lo rimette a posto.
+    private void sovrascrivi(String id, Uri uri) throws IOException {
+        File riserva = new File(getContext().getFilesDir(), "riserva-" + UUID.randomUUID());
+        try (InputStream in = getContext().getContentResolver().openInputStream(uri);
+             OutputStream out = new FileOutputStream(riserva)) {
+            travasa(in, out);
+        } catch (Exception e) {
+            riserva.delete();
+            temporaneo(id).delete();
+            throw new IOException("Non riesco a leggere il file da sostituire", e);
+        }
+        try {
+            scrivi(id, uri);
+        } catch (Exception e) {
+            // Se anche il ripristino fallisce, la copia di riserva resta nella memoria dell'app.
+            copiaSu(riserva, uri);
+            riserva.delete();
+            throw new IOException("Scrittura non riuscita, originale ripristinato", e);
+        }
+        riserva.delete();
     }
 
     @PluginMethod
     public void salva(PluginCall call) {
         execute(() -> {
             try {
-                scrivi(call.getString("id"), Uri.parse(call.getString("uri")));
+                sovrascrivi(call.getString("id"), Uri.parse(call.getString("uri")));
                 call.resolve();
             } catch (Exception e) {
                 call.reject("Non posso scrivere su questo file, usa \"Salva una copia\"");
@@ -209,6 +238,7 @@ public class FileCraftPlugin extends Plugin {
         Intent dati = r.getData();
         if (call == null) return;
         if (r.getResultCode() != Activity.RESULT_OK || dati == null || dati.getData() == null) {
+            temporaneo(call.getString("id")).delete();
             call.resolve(new JSObject().put("annullato", true));
             return;
         }

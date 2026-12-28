@@ -6,9 +6,10 @@ const LIBRO = 'xl/workbook.xml'
 
 const colonna = rif => [...rif.match(/^[A-Z]+/)[0]].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0)
 
-/** "12,5" -> numero; "007", "+39 333" e codici lunghi restano testo. */
+/** All'italiana: "12,5" e "1.000" sono numeri; "007", "+39 333" e codici lunghi restano testo. */
 export function comeNumero(valore) {
-  const v = valore.trim()
+  let v = valore.trim()
+  if (/^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(v)) v = v.replaceAll('.', '')
   if (!/^-?(0|[1-9]\d*)([.,]\d+)?$/.test(v) || v.replace(/\D/g, '').length > 15) return null
   return v.replace(',', '.')
 }
@@ -74,6 +75,15 @@ export async function salvaCelle(dati, modifiche) {
     const doc = leggiXml(await zip.file(percorso).async('string'))
     for (const [rif, valore] of celle) scriviCella(doc, trovaCella(doc, rif), valore)
     zip.file(percorso, scriviXml(doc))
+  }
+  // L'elenco dell'ordine di calcolo può citare formule appena tolte: Excel lo ricostruisce da sé.
+  if (zip.file('xl/calcChain.xml')) {
+    zip.remove('xl/calcChain.xml')
+    for (const [percorso, nome, attributo] of [['xl/_rels/workbook.xml.rels', 'Relationship', 'Target'], ['[Content_Types].xml', 'Override', 'PartName']]) {
+      const doc = leggiXml(await zip.file(percorso).async('string'))
+      elementi(doc, nome).filter(e => e.getAttribute(attributo).endsWith('calcChain.xml')).forEach(e => e.remove())
+      zip.file(percorso, scriviXml(doc))
+    }
   }
   // Chiede a Excel di ricalcolare tutte le formule alla prossima apertura.
   let calcolo = elementi(libro, 'calcPr')[0]

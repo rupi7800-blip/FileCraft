@@ -56,7 +56,7 @@ export function vistaFoglio(dati, { nome, scala, scegliCella, avvisa }) {
       const td = ev.target.closest('td')
       if (!td) return
       const cella = foglio[td.dataset.rif]
-      const attuale = modifiche.get(nomeFoglio)?.get(td.dataset.rif) ?? (cella?.f ? `=${cella.f}` : String(cella?.v ?? ''))
+      const attuale = modifiche.get(nomeFoglio)?.get(td.dataset.rif) ?? (cella?.f ? `=${cella.f}` : (typeof cella?.v === 'number' ? String(cella.v).replace('.', ',') : String(cella?.v ?? '')))
       scegliCella({ foglio: nomeFoglio, rif: td.dataset.rif, td, attuale })
     })
 
