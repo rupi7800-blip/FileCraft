@@ -240,6 +240,20 @@ for (const nome of ['📄 Lettura', '📖 Libro']) {
   assert.equal(await page.isVisible('#testata'), true)
   assert.equal(await page.textContent('#zoom-valore'), '100%')
 }
+// Tocchi frettolosi: si chiude o si cambia file mentre la pagina si sta ancora adattando
+await apri('prova.pdf')
+await page.click('#btn-modo'); await page.getByRole('button', { name: '📖 Libro' }).click()
+await page.evaluate(() => { window.fcIndietro(); window.fcIndietro() })
+await page.waitForTimeout(900)
+assert.equal(await page.isVisible('#casa'), true)
+await apri('prova.pdf')
+await page.click('#btn-modo'); await page.getByRole('button', { name: '📄 Lettura' }).click()
+await page.evaluate(() => window.fcIndietro())
+await page.waitForTimeout(900)
+assert.equal(await page.textContent('#zoom-valore'), '100%')
+assert.equal(await page.isVisible('#testata'), true)
+assert.equal(await page.locator('.foglio').first().locator('canvas').count(), 1)
+
 // Testo lungo: si avanza a schermate dentro la stessa pagina
 scrivi('lungo.txt', Array.from({ length: 100 }, (_, i) => `Riga ${i}`).join('\n'))
 await apri('lungo.txt')

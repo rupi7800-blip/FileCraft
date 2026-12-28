@@ -33,15 +33,17 @@ export async function vistaPdf(dati, { larghezza, scala, chiediPassword }) {
     const s = stato[i]
     if (!s.disegnata) {
       s.disegnata = true
-      s.fatto = traccia(i)
+      s.fatto = traccia(i, (s.turno = (s.turno ?? 0) + 1))
     }
     return s.fatto
   }
 
-  async function traccia(i) {
+  async function traccia(i, turno) {
     const s = stato[i]
     const el = pagine[i]
     const pagina = await doc.getPage(i + 1)
+    // Se nel frattempo la pagina è stata liberata, questo disegno non serve più.
+    if (s.turno !== turno) return
     const fattore = larga / pagina.getViewport({ scale: 1 }).width
     const viewport = pagina.getViewport({ scale: fattore })
     s.viewport = viewport
@@ -52,6 +54,7 @@ export async function vistaPdf(dati, { larghezza, scala, chiediPassword }) {
     tela.height = Math.floor(viewport.height * densita)
     el.prepend(tela)
     await pagina.render({ canvas: tela, viewport, transform: [densita, 0, 0, densita, 0, 0] }).promise
+    if (s.turno !== turno) return tela.remove()
     const strato = crea('div', 'textLayer')
     strato.style.setProperty('--total-scale-factor', fattore)
     strato.style.setProperty('--scale-factor', fattore)
@@ -62,6 +65,7 @@ export async function vistaPdf(dati, { larghezza, scala, chiediPassword }) {
   function libera(i) {
     if (!stato[i].disegnata) return
     stato[i].disegnata = false
+    stato[i].turno++
     pagine[i].querySelectorAll('canvas, .textLayer').forEach(e => e.remove())
   }
 

@@ -34,6 +34,7 @@ let cellaScelta = null
 let occupato = false
 let modo = null // null, 'lettura' o 'libro'
 let scalaPrima = 1
+let daRipristinare = false // uscita da lettura/libro con la grandezza non ancora rimessa
 let lux = null
 let girando = false
 let adattata = false // l'ultima grandezza scelta è "Adatta a pagina"
@@ -47,6 +48,12 @@ async function esclusiva(fn) {
   } finally {
     occupato = false
   }
+}
+
+/** Come "esclusiva", ma aspetta il proprio turno invece di rinunciare. */
+async function quandoLibero(fn) {
+  while (occupato) await new Promise(r => setTimeout(r, 50))
+  return esclusiva(fn)
 }
 
 // ---------- Avvisi e riquadri ----------
@@ -156,6 +163,7 @@ const adatta = () => esclusiva(async () => {
 async function ridimensiona(nuova) {
   const prima = scala
   const dove = corrente
+  const mio = file
   scala = Math.min(3, Math.max(0.15, Math.floor(nuova * 100 + 1e-6) / 100))
   // Le celle cambiate e non ancora salvate devono sopravvivere al ridisegno.
   confermaCella()
@@ -166,6 +174,7 @@ async function ridimensiona(nuova) {
     scala = prima
     throw e
   }
+  if (file !== mio || !vista) return
   if (sospese) riportaCelle(sospese)
   vaiA(dove, false)
 }
@@ -229,29 +238,33 @@ pagine.addEventListener('click', ev => {
 }, true)
 
 async function creaVista() {
+  const file_ = file
   const opzioni = {
     nome: file.nome, scala, larghezza: pagine.clientWidth || innerWidth, avvisa,
     chiediPassword: sbagliata => prompt(sbagliata ? 'Parola chiave errata, riprova' : 'Il PDF è protetto: scrivi la parola chiave'),
     scegliCella
   }
   const doc = await import('./viste/documenti.js')
-  switch (file.formato) {
-    case 'pdf': return (await import('./viste/pdf.js')).vistaPdf(file.dati, opzioni)
-    case 'word': return doc.vistaWord(file.dati, opzioni)
-    case 'foglio': return (await import('./viste/foglio.js')).vistaFoglio(file.dati, opzioni)
-    case 'slide': return (await import('./viste/slide.js')).vistaSlide(file.dati, opzioni)
-    case 'testo': return doc.vistaTesto(file.dati, opzioni) ?? (await import('./viste/foglio.js')).vistaFoglio(file.dati, { ...opzioni, scegliCella: () => {} })
-    case 'pagina': return doc.vistaHtml(file.dati, opzioni)
-    case 'epub': return doc.vistaEpub(file.dati, opzioni)
-    case 'odf': return doc.vistaOdf(file.dati, opzioni)
-    case 'immagine': return doc.vistaImmagine(file.dati, opzioni)
+  switch (file_.formato) {
+    case 'pdf': return (await import('./viste/pdf.js')).vistaPdf(file_.dati, opzioni)
+    case 'word': return doc.vistaWord(file_.dati, opzioni)
+    case 'foglio': return (await import('./viste/foglio.js')).vistaFoglio(file_.dati, opzioni)
+    case 'slide': return (await import('./viste/slide.js')).vistaSlide(file_.dati, opzioni)
+    case 'testo': return doc.vistaTesto(file_.dati, opzioni) ?? (await import('./viste/foglio.js')).vistaFoglio(file_.dati, { ...opzioni, scegliCella: () => {} })
+    case 'pagina': return doc.vistaHtml(file_.dati, opzioni)
+    case 'epub': return doc.vistaEpub(file_.dati, opzioni)
+    case 'odf': return doc.vistaOdf(file_.dati, opzioni)
+    case 'immagine': return doc.vistaImmagine(file_.dati, opzioni)
   }
 }
 
 async function disegna() {
   const dove = corrente
   const alto = pagine.scrollTop
+  const mio = file
   const nuova = await creaVista()
+  // Intanto il documento è stato chiuso o cambiato: questo disegno si butta.
+  if (file !== mio) return nuova?.chiudi()
   vista?.chiudi()
   vista = nuova
   pagine.replaceChildren(...vista.pagine.map(p => {
@@ -278,6 +291,7 @@ async function mostra(nuovo) {
   corrente = 0
   scala = 1
   adattata = false
+  daRipristinare = false
   $('casa').hidden = true
   $('lettore').hidden = false
   $('piede').hidden = false
@@ -379,7 +393,8 @@ function intera(attiva) {
 
 /** Pagina intera sullo schermo; se è molto lunga, a tutta larghezza e si avanza a schermate. */
 async function adattaModo() {
-  for (let passo = 0; passo < 3; passo++) {
+  const mio = file
+  for (let passo = 0; passo < 3 && file === mio && vista; passo++) {
     const r = vista.pagine[corrente].getBoundingClientRect()
     const largo = (pagine.clientWidth - 20) / r.width
     const alto = (pagine.clientHeight - 20) / r.height
@@ -413,8 +428,10 @@ function mostraUscita() {
 async function entraModo(nome) {
   if (modifica) return avvisa('Prima chiudi la modifica con "Fine"')
   fermaVoce()
-  if (!modo) scalaPrima = scala
-  else await esciLuce()
+  // Lo stato cambia subito, senza attese in mezzo: l'ultimo tocco vince sempre.
+  if (!modo && !daRipristinare) scalaPrima = scala
+  else esciLuce()
+  daRipristinare = false
   modo = nome
   document.body.classList.remove('lettura', 'libro')
   document.body.classList.add(nome)
@@ -423,37 +440,44 @@ async function entraModo(nome) {
   aggiornaPosizione()
   if (nome === 'libro') {
     aggiornaTono()
-    await ponte.luce(true, valore => {
+    ponte.luce(true, valore => {
       lux = valore
       aggiornaTono()
     })
   }
   mostraUscita()
-  await esclusiva(async () => {
+  await quandoLibero(async () => {
+    if (!modo || !vista) return
     await adattaModo()
-    await vista.prepara?.(corrente + 1)
+    await vista?.prepara?.(corrente + 1)
   })
 }
 
-async function esciLuce() {
+function esciLuce() {
   if (modo !== 'libro') return
   lux = null
   delete document.body.dataset.tono
-  await ponte.luce(false)
+  ponte.luce(false)
 }
 
 /** ridisegna = false quando il documento sta per essere chiuso. */
 async function esciModo(ridisegna = true) {
   if (!modo) return
-  const spegni = esciLuce()
+  esciLuce()
   modo = null
   document.body.classList.remove('lettura', 'libro')
   clearTimeout(timerUscita)
   $('btn-esci-intera').classList.remove('nascosto')
   intera(false)
   applicaScelte()
-  await spegni
-  if (ridisegna && vista) await esclusiva(() => ridimensiona(scalaPrima))
+  daRipristinare = ridisegna
+  if (ridisegna) {
+    await quandoLibero(async () => {
+      if (!daRipristinare || !vista) return
+      daRipristinare = false
+      await ridimensiona(scalaPrima)
+    })
+  }
 }
 
 /** Avanti o indietro: prima a schermate dentro la pagina lunga, poi alla pagina accanto. */
@@ -466,8 +490,10 @@ async function sfoglia(verso) {
   const meta = corrente + (dentro ? 0 : verso)
   if (meta < 0 || meta >= vista.pagine.length) return
   girando = true
+  const mio = file
   try {
     if (!dentro) await vista.prepara?.(meta)
+    if (file !== mio || !vista) return
     const cambia = () => {
       if (dentro) return void (foglio().scrollTop += verso * Math.min(resto, f.clientHeight - 30))
       corrente = meta
@@ -477,7 +503,7 @@ async function sfoglia(verso) {
     }
     if (modo === 'libro') await volta(pagine, foglio, cambia, verso)
     else cambia()
-    vista.prepara?.(corrente + verso)
+    if (file === mio) vista?.prepara?.(corrente + verso)
   } finally {
     girando = false
   }

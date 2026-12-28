@@ -83,9 +83,14 @@ export const paginaIntera = attiva => FC?.paginaIntera({ attiva })
 
 /** Accende la regolazione automatica della luminosità; chiama "cambia" con la luce misurata (lux). */
 let ascoltoLuce = null
-export async function luce(attiva, cambia) {
-  if (!nativo) return
-  await ascoltoLuce?.remove()
-  ascoltoLuce = attiva ? await FC.addListener('luce', e => cambia(e.lux)) : null
-  await FC.luce({ attiva })
+let codaLuce = Promise.resolve()
+export function luce(attiva, cambia) {
+  if (!nativo) return Promise.resolve()
+  // In coda: uno spegnimento non può superare un'accensione ancora a metà.
+  codaLuce = codaLuce.then(async () => {
+    await ascoltoLuce?.remove()
+    ascoltoLuce = attiva ? await FC.addListener('luce', e => cambia(e.lux)) : null
+    await FC.luce({ attiva })
+  }).catch(e => console.warn(e))
+  return codaLuce
 }
