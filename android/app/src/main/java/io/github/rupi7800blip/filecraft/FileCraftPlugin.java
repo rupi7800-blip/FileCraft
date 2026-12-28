@@ -491,8 +491,8 @@ public class FileCraftPlugin extends Plugin {
             @Override public void onDone(String id) { fine(id, false); }
             @Override public void onError(String id) { fine(id, true); }
         });
-        inLettura = call;
         idLettura = UUID.randomUUID().toString();
+        inLettura = call;
         if (voce.speak(call.getString("testo", ""), TextToSpeech.QUEUE_FLUSH, new Bundle(), idLettura) != TextToSpeech.SUCCESS) {
             fine(idLettura, true);
         }
