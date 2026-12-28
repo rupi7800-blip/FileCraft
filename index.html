@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>FileCraft</title>
+</head>
+<body>
+  <header id="testata">
+    <button id="btn-chiudi" class="icona" aria-label="Chiudi il documento" hidden>‹</button>
+    <h1 id="titolo">FileCraft</h1>
+    <button id="btn-cartella" class="icona" aria-label="Cartella del file" hidden>📁</button>
+    <button id="btn-intera" class="icona" aria-label="Pagina intera" hidden>⛶</button>
+    <button id="btn-opzioni" class="icona" aria-label="Aspetto e scorrimento">⚙</button>
+  </header>
+
+  <main id="casa">
+    <p class="motto">Leggi, ascolta e correggi i tuoi documenti.</p>
+    <button id="btn-apri" class="grande">Apri un file</button>
+    <button id="btn-sfoglia" class="grande secondario">Sfoglia una cartella</button>
+    <p class="formati">PDF · Word · Excel · PowerPoint · testo · CSV · OpenDocument · EPUB · immagini</p>
+    <h2>Recenti</h2>
+    <ul id="recenti" class="elenco"></ul>
+  </main>
+
+  <main id="lettore" hidden>
+    <div id="pagine"></div>
+    <div id="editore" hidden></div>
+  </main>
+
+  <div id="barra-cella" hidden>
+    <span id="nome-cella"></span>
+    <input id="valore-cella" type="text" autocomplete="off">
+    <button id="btn-cella">Va bene</button>
+  </div>
+
+  <footer id="piede" hidden>
+    <div id="strumenti" hidden></div>
+    <div id="voce" hidden>
+      <button id="voce-prima" class="icona" aria-label="Frase precedente">⏮</button>
+      <button id="voce-pausa" class="icona" aria-label="Pausa o riprendi">⏸</button>
+      <button id="voce-dopo" class="icona" aria-label="Frase successiva">⏭</button>
+      <label>Velocità <input id="voce-velocita" type="range" min="0.5" max="2" step="0.1" value="1"></label>
+      <button id="voce-stop" class="icona" aria-label="Ferma la lettura">⏹</button>
+    </div>
+    <nav>
+      <button id="btn-indietro-pagina" class="icona" aria-label="Pagina precedente">◀</button>
+      <span id="posizione"></span>
+      <button id="btn-avanti-pagina" class="icona" aria-label="Pagina successiva">▶</button>
+      <button id="btn-ascolta">🔊 Ascolta</button>
+      <button id="btn-modifica">✎ Modifica</button>
+    </nav>
+  </footer>
+
+  <button id="btn-esci-intera" aria-label="Esci dalla pagina intera" hidden>✕</button>
+
+  <dialog id="riquadro">
+    <h2 id="riquadro-titolo"></h2>
+    <div id="riquadro-corpo"></div>
+    <form method="dialog"><button>Chiudi</button></form>
+  </dialog>
+  <div id="avviso" role="status" hidden></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

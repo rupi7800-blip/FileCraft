@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">FileCraft</string>
+    <string name="title_activity_main">FileCraft</string>
+    <string name="package_name">io.github.rupi7800blip.filecraft</string>
+    <string name="custom_url_scheme">io.github.rupi7800blip.filecraft</string>
+</resources>

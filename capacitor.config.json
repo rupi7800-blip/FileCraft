@@ -1,0 +1,6 @@
+{
+  "appId": "io.github.rupi7800blip.filecraft",
+  "appName": "FileCraft",
+  "webDir": "dist",
+  "android": { "zoomEnabled": true }
+}

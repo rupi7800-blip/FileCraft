@@ -1,0 +1,32 @@
+{
+  "name": "filecraft",
+  "version": "1.0.0",
+  "private": true,
+  "author": "rupi7800-blip",
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "prove": "node prove/prove.mjs",
+    "apk": "vite build && cap sync android && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "docx-preview": "^0.4.1",
+    "dompurify": "^3.5.2",
+    "jszip": "^3.10.2",
+    "marked": "^18.4.4",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
+    "docx": "^9.21.0",
+    "exceljs": "^4.4.0",
+    "pptxgenjs": "^4.0.1",
+    "vite": "^8.4.6"
+  }
+}

@@ -1,0 +1,649 @@
+import './stile.css'
+import * as ponte from './ponte.js'
+import { crea, decodifica } from './comune.js'
+import { tipoDi, estensione, mimeDi } from './formati.js'
+import { apriTesti } from './office.js'
+import { salvaCelle } from './celle.js'
+
+const $ = id => document.getElementById(id)
+const pagine = $('pagine')
+const editore = $('editore')
+
+const memoria = {
+  leggi: (chiave, valore) => JSON.parse(localStorage.getItem(chiave) ?? 'null') ?? valore,
+  scrivi: (chiave, valore) => localStorage.setItem(chiave, JSON.stringify(valore))
+}
+const scelte = { tema: 'salvia', scorrimento: 'verticale', ...memoria.leggi('scelte', {}) }
+
+let file = null // { uri, nome, tipo, dati }
+let vista = null
+let corrente = 0
+let scala = 1
+let sporco = false
+let modifica = null // { salva(), attrezzi }
+let annulla = []
+let strumentoPdf = null
+let cellaScelta = null
+
+// ---------- Avvisi e riquadri ----------
+
+let timerAvviso
+function avvisa(testo) {
+  $('avviso').textContent = testo
+  $('avviso').hidden = false
+  clearTimeout(timerAvviso)
+  timerAvviso = setTimeout(() => ($('avviso').hidden = true), 4500)
+}
+const errore = e => {
+  console.error(e)
+  avvisa(e?.message ?? String(e))
+}
+
+function riquadro(titolo, ...contenuto) {
+  $('riquadro-titolo').textContent = titolo
+  $('riquadro-corpo').replaceChildren(...contenuto)
+  if (!$('riquadro').open) $('riquadro').showModal()
+}
+
+function bottone(testo, azione, classe = '') {
+  const b = crea('button', classe, testo)
+  b.type = 'button'
+  b.onclick = () => Promise.resolve(azione(b)).catch(errore)
+  return b
+}
+
+function elencoFile(voci, apri) {
+  const ul = crea('ul', 'elenco')
+  for (const v of voci) {
+    const li = crea('li')
+    li.append(bottone(v.nome, () => apri(v)))
+    ul.append(li)
+  }
+  return ul
+}
+
+// ---------- Aspetto e scorrimento ----------
+
+function applicaScelte() {
+  document.documentElement.dataset.tema = scelte.tema
+  pagine.classList.toggle('orizzontale', scelte.scorrimento === 'orizzontale')
+  pagine.classList.toggle('singola', scelte.scorrimento === 'singola')
+  memoria.scrivi('scelte', scelte)
+}
+
+function mostraOpzioni() {
+  const gruppo = (chiave, voci) => {
+    const d = crea('div', 'scelte')
+    for (const [valore, testo] of voci) {
+      d.append(bottone(testo, () => {
+        const dove = corrente
+        scelte[chiave] = valore
+        applicaScelte()
+        if (vista) vaiA(dove, false)
+        mostraOpzioni()
+      }, scelte[chiave] === valore ? 'attivo' : ''))
+    }
+    return d
+  }
+  const contenuto = [
+    crea('p', '', 'Colori'), gruppo('tema', [['salvia', 'Salvia'], ['sabbia', 'Sabbia'], ['acqua', 'Acqua'], ['notte', 'Notte']]),
+    crea('p', '', 'Scorrimento'), gruppo('scorrimento', [['verticale', 'Continuo ↓'], ['orizzontale', 'Sfoglia →'], ['singola', 'Una pagina per volta']])
+  ]
+  if (vista) {
+    const zoom = crea('div', 'scelte')
+    zoom.append(
+      bottone('A− più piccolo', () => ingrandisci(-0.2)),
+      bottone('A+ più grande', () => ingrandisci(0.2))
+    )
+    contenuto.push(crea('p', '', 'Grandezza'), zoom)
+  }
+  riquadro('Aspetto e scorrimento', ...contenuto)
+}
+
+async function ingrandisci(passo) {
+  scala = Math.min(3, Math.max(0.6, Math.round((scala + passo) * 10) / 10))
+  await disegna()
+}
+
+// ---------- Pagine ----------
+
+function aggiornaPosizione() {
+  if (!vista) return
+  const n = vista.pagine.length
+  corrente = Math.max(0, Math.min(corrente, n - 1))
+  $('posizione').textContent = `${corrente + 1} / ${n}`
+  $('btn-indietro-pagina').disabled = corrente === 0
+  $('btn-avanti-pagina').disabled = corrente === n - 1
+  Array.from(pagine.children).forEach((f, i) => f.classList.toggle('corrente', i === corrente))
+}
+
+function vaiA(i, dolce = true) {
+  corrente = i
+  aggiornaPosizione()
+  const f = pagine.children[corrente]
+  if (f && scelte.scorrimento !== 'singola') f.scrollIntoView({ behavior: dolce ? 'smooth' : 'instant', block: 'start', inline: 'start' })
+}
+
+pagine.addEventListener('scroll', () => {
+  if (!vista || scelte.scorrimento === 'singola') return
+  const fogli = Array.from(pagine.children)
+  const orizzontale = scelte.scorrimento === 'orizzontale'
+  const centro = orizzontale ? pagine.scrollLeft + pagine.clientWidth / 2 : pagine.scrollTop + pagine.clientHeight / 3
+  const origine = fogli[0] ? (orizzontale ? fogli[0].offsetLeft : fogli[0].offsetTop) : 0
+  let i = 0
+  while (i + 1 < fogli.length && (orizzontale ? fogli[i + 1].offsetLeft : fogli[i + 1].offsetTop) - origine <= centro) i++
+  if (i !== corrente) {
+    corrente = i
+    aggiornaPosizione()
+  }
+}, { passive: true })
+
+// I collegamenti dentro i documenti non portano fuori dall'app.
+pagine.addEventListener('click', ev => {
+  if (ev.target.closest('a')) ev.preventDefault()
+}, true)
+
+async function creaVista() {
+  const opzioni = {
+    nome: file.nome, scala, larghezza: pagine.clientWidth || innerWidth, avvisa,
+    chiediPassword: sbagliata => prompt(sbagliata ? 'Parola chiave errata, riprova' : 'Il PDF è protetto: scrivi la parola chiave'),
+    scegliCella
+  }
+  const doc = await import('./viste/documenti.js')
+  switch (file.formato) {
+    case 'pdf': return (await import('./viste/pdf.js')).vistaPdf(file.dati, opzioni)
+    case 'word': return doc.vistaWord(file.dati, opzioni)
+    case 'foglio': return (await import('./viste/foglio.js')).vistaFoglio(file.dati, opzioni)
+    case 'slide': return (await import('./viste/slide.js')).vistaSlide(file.dati, opzioni)
+    case 'testo': return doc.vistaTesto(file.dati, opzioni) ?? (await import('./viste/foglio.js')).vistaFoglio(file.dati, { ...opzioni, scegliCella: () => {} })
+    case 'pagina': return doc.vistaHtml(file.dati, opzioni)
+    case 'epub': return doc.vistaEpub(file.dati, opzioni)
+    case 'odf': return doc.vistaOdf(file.dati, opzioni)
+    case 'immagine': return doc.vistaImmagine(file.dati, opzioni)
+  }
+}
+
+async function disegna() {
+  const dove = corrente
+  const alto = pagine.scrollTop
+  const nuova = await creaVista()
+  vista?.chiudi()
+  vista = nuova
+  pagine.replaceChildren(...vista.pagine.map(p => {
+    const f = crea('div', 'foglio')
+    f.append(p)
+    return f
+  }))
+  corrente = dove
+  aggiornaPosizione()
+  if (scelte.scorrimento === 'verticale') pagine.scrollTop = alto
+  else vaiA(corrente, false)
+  if (strumentoPdf) preparaDisegno()
+}
+
+// ---------- Apertura e chiusura ----------
+
+async function mostra(nuovo) {
+  if (!nuovo) return
+  const formato = tipoDi(nuovo.nome, nuovo.tipo ?? '')
+  if (formato === 'vecchio') return avvisa('I vecchi .doc e .ppt non si leggono: salvali come .docx o .pptx')
+  if (!formato) return avvisa('Questo tipo di file non è ancora gestito')
+  if (file && !chiudi()) return
+  file = { ...nuovo, formato }
+  corrente = 0
+  scala = 1
+  $('casa').hidden = true
+  $('lettore').hidden = false
+  $('piede').hidden = false
+  $('btn-chiudi').hidden = false
+  $('btn-intera').hidden = false
+  $('btn-cartella').hidden = !(ponte.nativo && file.uri)
+  $('titolo').textContent = file.nome
+  $('btn-modifica').hidden = !modificabile()
+  $('posizione').textContent = 'Apro…'
+  pagine.replaceChildren()
+  try {
+    await disegna()
+    pagine.scrollTo(0, 0)
+    ricorda(file)
+  } catch (e) {
+    chiudi(true)
+    errore(new Error(`Non riesco a leggere ${nuovo.nome}: ${e.message}`))
+  }
+}
+
+/** Restituisce false se l'utente vuole restare per non perdere le modifiche. */
+function chiudi(forza = false) {
+  const daSalvare = sporco || vista?.modifiche instanceof Map && vista.modifiche.size > 0
+  if (!forza && daSalvare && !confirm('Ci sono modifiche non salvate. Chiudere lo stesso?')) return false
+  fermaVoce()
+  intera(false)
+  esciModifica()
+  vista?.chiudi()
+  vista = null
+  file = null
+  pagine.replaceChildren()
+  $('casa').hidden = false
+  for (const id of ['lettore', 'piede', 'btn-chiudi', 'btn-intera', 'btn-cartella']) $(id).hidden = true
+  $('titolo').textContent = 'FileCraft'
+  mostraRecenti()
+  return true
+}
+
+function ricorda({ uri, nome }) {
+  if (!uri) return
+  const altri = memoria.leggi('recenti', []).filter(r => r.uri !== uri)
+  memoria.scrivi('recenti', [{ uri, nome }, ...altri].slice(0, 15))
+}
+
+const riapri = async v => {
+  $('riquadro').close()
+  try {
+    await mostra(await ponte.riapri(v.uri))
+  } catch {
+    memoria.scrivi('recenti', memoria.leggi('recenti', []).filter(r => r.uri !== v.uri))
+    mostraRecenti()
+    avvisa('Il file non è più raggiungibile: aprilo di nuovo con "Apri un file"')
+  }
+}
+
+function mostraRecenti() {
+  const voci = memoria.leggi('recenti', [])
+  $('recenti').replaceChildren(...elencoFile(voci, riapri).children)
+  if (!voci.length) $('recenti').append(crea('li', 'formati', 'Qui compariranno gli ultimi file aperti.'))
+}
+
+// ---------- Cartella ----------
+
+async function mostraCartella(uri) {
+  const alberi = memoria.leggi('alberi', {})
+  const chiave = uri || 'sfoglia'
+  const r = await ponte.elencoCartella(uri, alberi[chiave])
+  const contenuto = []
+  if (r.permesso) {
+    contenuto.push(elencoFile(r.file.filter(f => tipoDi(f.nome)).sort((a, b) => a.nome.localeCompare(b.nome, 'it')), riapri))
+  } else {
+    contenuto.push(crea('p', '', 'Per vedere qui i file della cartella, Android chiede il tuo permesso (una volta sola).'))
+  }
+  const azioni = crea('div', 'scelte')
+  azioni.append(bottone(r.permesso ? 'Cambia cartella' : 'Scegli la cartella', async () => {
+    const s = await ponte.scegliCartella(uri)
+    if (s.annullato) return
+    memoria.scrivi('alberi', { ...memoria.leggi('alberi', {}), [chiave]: s.albero })
+    // Senza un file di partenza conta solo la cartella appena scelta.
+    await mostraCartella(uri)
+  }))
+  if (uri) azioni.append(bottone('Apri nel gestore file', () => ponte.apriCartella(uri)))
+  contenuto.push(azioni)
+  riquadro(uri ? 'Cartella del file' : 'Sfoglia', ...contenuto)
+}
+
+// ---------- Pagina intera ----------
+
+function intera(attiva) {
+  if (document.body.classList.contains('intera') === attiva) return
+  document.body.classList.toggle('intera', attiva)
+  $('btn-esci-intera').hidden = !attiva
+  ponte.paginaIntera(attiva)
+}
+
+// ---------- Lettura vocale ----------
+
+const lettura = { turno: 0, segmenti: [], i: 0, pagina: 0, pausa: false }
+
+function segnaLettura(elemento) {
+  document.querySelector('.in-lettura')?.classList.remove('in-lettura')
+  elemento?.classList.add('in-lettura')
+}
+
+async function leggi() {
+  const turno = ++lettura.turno
+  lettura.pausa = false
+  $('voce').hidden = false
+  $('voce-pausa').textContent = '⏸'
+  await ponte.zitto()
+  while (turno === lettura.turno && vista) {
+    if (lettura.i >= lettura.segmenti.length) {
+      if (lettura.pagina + 1 >= vista.pagine.length) return fermaVoce()
+      lettura.segmenti = await vista.segmenti(++lettura.pagina)
+      lettura.i = 0
+      if (turno !== lettura.turno) return
+      vaiA(lettura.pagina)
+      continue
+    }
+    const s = lettura.segmenti[lettura.i]
+    segnaLettura(s.elemento)
+    if (!s.elemento.classList.contains('pagina')) s.elemento.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    const r = await ponte.parla(s.testo, Number($('voce-velocita').value))
+    if (turno !== lettura.turno || r.interrotto) return
+    lettura.i++
+  }
+}
+
+async function ascolta() {
+  lettura.pagina = corrente
+  lettura.segmenti = await vista.segmenti(corrente)
+  lettura.i = 0
+  if (!lettura.segmenti.length && vista.pagine.length === 1) return avvisa('Qui non c’è testo da leggere (forse è una scansione o un’immagine)')
+  await leggi()
+}
+
+function fermaVoce() {
+  lettura.turno++
+  ponte.zitto()
+  segnaLettura(null)
+  $('voce').hidden = true
+}
+
+$('voce-stop').onclick = fermaVoce
+$('voce-pausa').onclick = () => {
+  if (lettura.pausa) return leggi().catch(errore)
+  lettura.pausa = true
+  lettura.turno++
+  ponte.zitto()
+  $('voce-pausa').textContent = '▶'
+}
+const salta = verso => {
+  lettura.i = Math.max(0, lettura.i + verso)
+  leggi().catch(errore)
+}
+$('voce-prima').onclick = () => salta(-1)
+$('voce-dopo').onclick = () => salta(1)
+$('voce-velocita').onchange = () => !lettura.pausa && leggi().catch(errore)
+
+// ---------- Modifica ----------
+
+const ext = () => estensione(file.nome)
+
+function modificabile() {
+  if (file.formato === 'pdf' || file.formato === 'word' || file.formato === 'slide') return true
+  if (file.formato === 'foglio') return ext() === 'xlsx' || ext() === 'xlsm'
+  return file.formato === 'testo' && file.dati.length < 1_500_000
+}
+
+function barraStrumenti(...bottoni) {
+  $('strumenti').replaceChildren(...bottoni)
+  $('strumenti').hidden = false
+}
+
+function pulsantiSalva(prepara) {
+  return [
+    ...(file.uri ? [bottone('💾 Salva', () => salva(prepara, false), 'attivo')] : []),
+    bottone('Salva una copia', () => salva(prepara, true)),
+    bottone('Fine', fineModifica)
+  ]
+}
+
+async function salva(prepara, copia) {
+  const dati = await prepara()
+  if (!dati) return
+  if (copia) {
+    const nome = file.nome.replace(/(\.[^.]+)?$/, ' (modificato)$1')
+    if (await ponte.salvaCome(nome, mimeDi(file.nome), dati) === null) return
+  } else {
+    if (!confirm(`Sovrascrivo «${file.nome}»?`)) return
+    await ponte.salva(file.uri, dati)
+  }
+  file.dati = dati
+  sporco = false
+  annulla = []
+  avvisa(copia ? 'Copia salvata' : 'Salvato')
+  esciModifica()
+  await disegna()
+}
+
+function esciModifica() {
+  modifica = null
+  sporco = false
+  annulla = []
+  strumentoPdf = null
+  cellaScelta = null
+  editore.hidden = true
+  editore.replaceChildren()
+  pagine.hidden = false
+  $('strumenti').hidden = true
+  $('barra-cella').hidden = true
+  $('btn-modifica').classList.remove('attivo')
+  $('btn-ascolta').disabled = false
+}
+
+async function fineModifica() {
+  const daSalvare = sporco || vista?.modifiche instanceof Map && vista.modifiche.size > 0
+  if (daSalvare && !confirm('Uscire senza salvare le modifiche?')) return
+  if (daSalvare) file.dati = file.originale ?? file.dati
+  esciModifica()
+  if (daSalvare) await disegna()
+}
+
+async function avviaModifica() {
+  if (modifica) return fineModifica()
+  fermaVoce()
+  intera(false)
+  file.originale = file.dati
+  $('btn-modifica').classList.add('attivo')
+  modifica = {}
+  try {
+    if (file.formato === 'pdf') await modificaPdf()
+    else if (file.formato === 'foglio') modificaFoglio()
+    else if (file.formato === 'testo') modificaTutto()
+    else await modificaParagrafi()
+  } catch (e) {
+    esciModifica()
+    throw e
+  }
+}
+
+function areaDiTesto(classe, valore) {
+  const t = crea('textarea', classe)
+  t.value = valore
+  t.addEventListener('input', () => (sporco = true))
+  return t
+}
+
+function mostraEditore(...contenuto) {
+  editore.replaceChildren(...contenuto)
+  editore.hidden = false
+  pagine.hidden = true
+  $('btn-ascolta').disabled = true
+}
+
+function modificaTutto() {
+  const testo = decodifica(file.dati)
+  const bom = file.dati[0] === 0xef && file.dati[1] === 0xbb
+  const windows = testo.includes('\r\n')
+  const area = areaDiTesto('tutto', testo)
+  mostraEditore(area)
+  barraStrumenti(...pulsantiSalva(() => {
+    const t = windows ? area.value.replace(/\n/g, '\r\n') : area.value
+    return new TextEncoder().encode(bom ? `\ufeff${t}` : t)
+  }))
+}
+
+async function modificaParagrafi() {
+  const testi = await apriTesti(file.dati, file.formato)
+  const aree = []
+  const contenuto = [crea('p', 'formati', 'Correggi i testi: stile e impaginazione restano quelli originali. Qui non si aggiungono paragrafi nuovi.')]
+  for (const g of testi.gruppi) {
+    if (g.titolo) contenuto.push(crea('h3', '', g.titolo))
+    for (const p of g.paragrafi) {
+      const a = areaDiTesto('paragrafo', p.testo)
+      a.rows = 1
+      aree.push(a)
+      contenuto.push(a)
+    }
+  }
+  mostraEditore(...contenuto)
+  barraStrumenti(...pulsantiSalva(async () => {
+    // Si riparte sempre dall'originale, così un secondo salvataggio resta coerente.
+    const fresco = await apriTesti(file.originale, file.formato)
+    return fresco.salva(aree.map(a => a.value.replace(/\r?\n/g, ' ')))
+  }))
+}
+
+function modificaFoglio() {
+  barraStrumenti(crea('span', '', 'Tocca una cella'), ...pulsantiSalva(async () => {
+    confermaCella()
+    if (!vista.modifiche.size) return avvisa('Non hai cambiato nessuna cella')
+    return salvaCelle(file.dati, vista.modifiche)
+  }))
+}
+
+function scegliCella(cella) {
+  if (!modifica) return
+  confermaCella()
+  cellaScelta = cella
+  cella.td.classList.add('scelta')
+  $('nome-cella').textContent = cella.rif
+  $('valore-cella').value = cella.attuale
+  $('barra-cella').hidden = false
+  $('valore-cella').focus()
+}
+
+function confermaCella() {
+  if (!cellaScelta) return
+  const { foglio, rif, td, attuale } = cellaScelta
+  const valore = $('valore-cella').value
+  if (valore !== attuale) {
+    if (!vista.modifiche.has(foglio)) vista.modifiche.set(foglio, new Map())
+    vista.modifiche.get(foglio).set(rif, valore)
+    td.textContent = valore
+    td.classList.add('cambiata')
+  }
+  td.classList.remove('scelta')
+  cellaScelta = null
+  $('barra-cella').hidden = true
+}
+$('btn-cella').onclick = confermaCella
+$('valore-cella').onkeydown = ev => ev.key === 'Enter' && confermaCella()
+
+async function modificaPdf() {
+  const { PDFDocument } = await import('pdf-lib')
+  try {
+    await PDFDocument.load(file.dati)
+  } catch {
+    throw new Error('Questo PDF è protetto o particolare: si può leggere ma non modificare')
+  }
+  const op = vista.modifiche
+  const applica = async fn => {
+    const nuovi = await fn()
+    annulla = [...annulla.slice(-7), file.dati]
+    file.dati = nuovi
+    sporco = true
+    await disegna()
+  }
+  modifica.applica = applica
+  const strumento = (nome, testo) => bottone(testo, b => {
+    strumentoPdf = strumentoPdf === nome ? null : nome
+    $('strumenti').querySelectorAll('[data-strumento]').forEach(x => x.classList.toggle('attivo', x === b && strumentoPdf !== null))
+    preparaDisegno()
+    if (strumentoPdf) avvisa(nome === 'evidenzia' ? 'Trascina il dito sulla zona da evidenziare' : 'Tocca il punto in cui scrivere')
+  })
+  const e = strumento('evidenzia', '🖍 Evidenzia')
+  const t = strumento('testo', 'T Scrivi')
+  e.dataset.strumento = t.dataset.strumento = '1'
+  barraStrumenti(
+    e, t,
+    bottone('↻ Ruota', () => applica(() => op.ruota(file.dati, corrente))),
+    bottone('↑ Sposta prima', () => corrente > 0 && applica(() => op.sposta(file.dati, corrente, -1)).then(() => vaiA(corrente - 1, false))),
+    bottone('↓ Sposta dopo', () => corrente < vista.pagine.length - 1 && applica(() => op.sposta(file.dati, corrente, 1)).then(() => vaiA(corrente + 1, false))),
+    bottone('🗑 Togli pagina', async () => {
+      if (vista.pagine.length === 1) return avvisa('È l’unica pagina')
+      if (confirm(`Tolgo la pagina ${corrente + 1}?`)) await applica(() => op.elimina(file.dati, corrente))
+    }),
+    bottone('＋ Unisci PDF', async () => {
+      const altro = await ponte.apri()
+      if (altro) await applica(() => op.unisci(file.dati, altro.dati))
+    }),
+    bottone('↶ Annulla', async () => {
+      if (!annulla.length) return
+      file.dati = annulla.pop()
+      sporco = annulla.length > 0
+      await disegna()
+    }),
+    ...pulsantiSalva(() => file.dati)
+  )
+}
+
+/** Mette sopra ogni pagina PDF lo strato che raccoglie il tocco di evidenziatore e testo. */
+function preparaDisegno() {
+  vista.pagine.forEach((pagina, i) => {
+    pagina.querySelector('.disegno')?.remove()
+    if (!strumentoPdf) return
+    const strato = crea('div', 'disegno')
+    const punto = ev => {
+      const r = strato.getBoundingClientRect()
+      return [ev.clientX - r.left, ev.clientY - r.top]
+    }
+    const inPdf = p => vista.stato[i].viewport?.convertToPdfPoint(...p)
+    let inizio, segno
+    strato.onpointerdown = ev => {
+      inizio = punto(ev)
+      strato.setPointerCapture(ev.pointerId)
+      if (strumentoPdf === 'evidenzia') strato.append(segno = crea('div', 'riquadro-segno'))
+    }
+    strato.onpointermove = ev => {
+      if (!segno || !inizio) return
+      const [x, y] = punto(ev)
+      Object.assign(segno.style, { left: `${Math.min(x, inizio[0])}px`, top: `${Math.min(y, inizio[1])}px`, width: `${Math.abs(x - inizio[0])}px`, height: `${Math.abs(y - inizio[1])}px` })
+    }
+    strato.onpointercancel = () => {
+      segno?.remove()
+      inizio = segno = null
+    }
+    strato.onpointerup = ev => {
+      if (!inizio || !vista.stato[i].viewport) return
+      const fine = punto(ev)
+      const da = inizio
+      segno?.remove()
+      inizio = segno = null
+      if (strumentoPdf === 'testo') {
+        const testo = prompt('Testo da scrivere sulla pagina')
+        if (testo) modifica.applica(() => vista.modifiche.scriviTesto(file.dati, i, inPdf(fine), testo)).catch(errore)
+      } else if (Math.abs(fine[0] - da[0]) > 6 && Math.abs(fine[1] - da[1]) > 4) {
+        const a = inPdf(da)
+        const b = inPdf(fine)
+        modifica.applica(() => vista.modifiche.evidenzia(file.dati, i, a, b)).catch(errore)
+      }
+    }
+    pagina.append(strato)
+  })
+}
+
+// ---------- Comandi ----------
+
+$('btn-apri').onclick = () => ponte.apri().then(mostra).catch(errore)
+$('btn-sfoglia').hidden = !ponte.nativo
+$('btn-sfoglia').onclick = () => mostraCartella('').catch(errore)
+$('btn-chiudi').onclick = () => chiudi()
+$('btn-opzioni').onclick = mostraOpzioni
+$('btn-cartella').onclick = () => mostraCartella(file.uri).catch(errore)
+$('btn-intera').onclick = () => intera(true)
+$('btn-esci-intera').onclick = () => intera(false)
+$('btn-indietro-pagina').onclick = () => vaiA(corrente - 1)
+$('btn-avanti-pagina').onclick = () => vaiA(corrente + 1)
+$('btn-ascolta').onclick = () => ascolta().catch(errore)
+$('btn-modifica').onclick = () => avviaModifica().catch(errore)
+
+// Nello scorrimento a pagina singola si sfoglia anche toccando i bordi.
+pagine.addEventListener('click', ev => {
+  if (scelte.scorrimento !== 'singola' || modifica || !vista || ev.target.closest('td, a')) return
+  const x = ev.clientX / innerWidth
+  if (x < 0.2) vaiA(corrente - 1)
+  else if (x > 0.8) vaiA(corrente + 1)
+})
+
+/** Chiamata dal tasto "indietro" di Android: true se c'era qualcosa da chiudere. */
+window.fcIndietro = () => {
+  if ($('riquadro').open) $('riquadro').close()
+  else if (document.body.classList.contains('intera')) intera(false)
+  else if (modifica) fineModifica().catch(errore)
+  else if (file) chiudi()
+  else return false
+  return true
+}
+
+const daFuori = () => ponte.inAttesa().then(mostra).catch(errore)
+ponte.quandoArrivaDaFuori(daFuori)
+applicaScelte()
+mostraRecenti()
+daFuori()
