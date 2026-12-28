@@ -152,8 +152,14 @@ const blocco = (tipo, dati) => {
   return Buffer.concat([n, c, k])
 }
 const ihdr = Buffer.alloc(13)
-ihdr.writeUInt32BE(800, 0); ihdr.writeUInt32BE(400, 4); ihdr[8] = 8
-scrivi('prova.png', Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), blocco('IHDR', ihdr), blocco('IDAT', deflateSync(Buffer.alloc(801 * 400, 90))), blocco('IEND', Buffer.alloc(0))]))
+ihdr[8] = 8
+const immagine = (nome, l, a) => {
+  ihdr.writeUInt32BE(l, 0); ihdr.writeUInt32BE(a, 4)
+  scrivi(nome, Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), blocco('IHDR', ihdr), blocco('IDAT', deflateSync(Buffer.alloc((l + 1) * a, 90))), blocco('IEND', Buffer.alloc(0))]))
+}
+immagine('prova.png', 800, 400)
+immagine('piccola.png', 100, 50)
+immagine('alta.png', 300, 3000)
 const percento = async n => {
   await page.click('#btn-opzioni')
   await page.getByRole('button', { name: `${n}%`, exact: true }).click()
@@ -161,7 +167,7 @@ const percento = async n => {
   assert.match(await page.textContent('#riquadro-corpo'), new RegExp(`Grandezza: ${n}%`))
   await page.click('dialog form button')
 }
-for (const [nome, cosa] of [['prova.pdf', '.pdf'], ['prova.docx', 'section.docx'], ['prova.pptx', '.diapositiva'], ['prova.xlsx', 'table'], ['prova.png', '.immagine img'], ['prova.txt', '.testo-doc p']]) {
+for (const [nome, cosa] of [['prova.pdf', '.pdf'], ['prova.docx', 'section.docx'], ['prova.pptx', '.diapositiva'], ['prova.xlsx', 'table'], ['prova.png', '.immagine img'], ['piccola.png', '.immagine img'], ['prova.txt', '.testo-doc p']]) {
   await apri(nome)
   const misura = async () => (await page.locator(cosa).first().boundingBox())[nome.endsWith('txt') ? 'height' : 'width']
   const cento = await misura()
@@ -182,6 +188,19 @@ for (const nome of ['prova.pdf', 'prova.docx', 'prova.pptx', 'prova.xlsx', 'prov
   assert.ok(p[0] <= area[0] + 1 && p[1] <= area[1] + 1, `${nome} non sta nello schermo: ${p} in ${area}`)
   await page.screenshot({ path: `${U}/adatta-${nome.replace('.', '-')}.png` })
 }
+// Immagini: "Adatta" riempie lo schermo senza uscirne, anche se piccole o molto alte
+for (const nome of ['piccola.png', 'alta.png', 'prova.png']) {
+  await apri(nome)
+  await page.click('#btn-opzioni')
+  await page.getByRole('button', { name: '⤢ Adatta a pagina' }).click()
+  await page.waitForTimeout(800)
+  await page.click('dialog form button')
+  const img = await page.locator('.immagine img').boundingBox()
+  const area = await page.locator('#pagine').boundingBox()
+  assert.ok(img.width <= area.width - 18 && img.height <= area.height - 18, `${nome} esce: ${img.width}x${img.height}`)
+  if (nome !== 'prova.png') assert.ok(img.width > area.width - 60 || img.height > area.height - 60 || nome === 'piccola.png' && img.width >= 290, `${nome} non adattata: ${img.width}x${img.height}`)
+}
+
 // La pagina guardata resta quella, e "più piccolo" non ingrandisce mai
 await apri('prova.pdf')
 await page.click('#btn-avanti-pagina'); await page.waitForTimeout(700)

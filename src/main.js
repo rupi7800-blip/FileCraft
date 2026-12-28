@@ -127,9 +127,9 @@ function mostraOpzioni() {
 }
 
 const ingrandisci = nuova => esclusiva(async () => {
-  adattata = false
   // Il minimo è 50%, ma se "Adatta a pagina" è sceso sotto, "più piccolo" non deve ingrandire.
   await ridimensiona(Math.max(Math.min(0.5, scala), nuova))
+  adattata = false
   mostraOpzioni()
 })
 

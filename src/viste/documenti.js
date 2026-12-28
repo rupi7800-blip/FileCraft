@@ -73,14 +73,20 @@ export function vistaHtml(dati, { scala }) {
   return vista([pagina])
 }
 
-export function vistaImmagine(dati, { nome, scala }) {
+export async function vistaImmagine(dati, { nome, scala, larghezza }) {
   const tipo = estensione(nome) === 'svg' ? 'image/svg+xml' : ''
   const indirizzo = URL.createObjectURL(new Blob([dati], { type: tipo }))
   const pagina = crea('div', 'pagina immagine')
   const img = crea('img')
   img.src = indirizzo
   img.alt = nome
-  if (scala !== 1) Object.assign(img.style, { width: `${scala * 100}%`, maxWidth: 'none' })
+  // La misura serve subito (per "Adatta a pagina"): si aspetta che l'immagine sia pronta.
+  await img.decode().catch(() => {})
+  // 100% è la misura naturale, ridotta se non sta in larghezza; le percentuali partono da lì.
+  const disponibile = larghezza - 22
+  img.style.width = `${Math.min(img.naturalWidth || disponibile, disponibile) * scala}px`
+  img.style.maxWidth = 'none'
+  pagina.style.width = 'fit-content'
   pagina.append(img)
   return vista([pagina], { chiudi: () => URL.revokeObjectURL(indirizzo) })
 }
