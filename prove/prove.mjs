@@ -260,7 +260,7 @@ await page.evaluate(() => {
   const finte = [{ voiceURI: 'en-1', lang: 'en-US', localService: true }, { voiceURI: 'it-2', lang: 'it-IT', localService: false }, { voiceURI: 'it-1', lang: 'it-IT', localService: true }]
   speechSynthesis.getVoices = () => finte
   window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t } }
-  speechSynthesis.speak = u => (window.dette.push(u.voice?.voiceURI ?? ''), setTimeout(() => u.onend?.(), 20))
+  speechSynthesis.speak = u => (window.dette.push(u.voice?.voiceURI ?? ''), setTimeout(() => u.onend?.(), 3000))
   speechSynthesis.cancel = () => {}
 })
 await apri('prova.pdf')
