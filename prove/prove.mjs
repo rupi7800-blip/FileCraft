@@ -143,6 +143,54 @@ scrivi('be.txt', Buffer.from('\ufeffperché', 'utf16le').swap16())
 await apri('be.txt')
 assert.match(await testo(), /perché/)
 
+// Percentuali di grandezza su ogni tipo di vista, senza perdere le celle non salvate
+const { deflateSync, crc32 } = await import('node:zlib')
+const blocco = (tipo, dati) => {
+  const c = Buffer.concat([Buffer.from(tipo), dati])
+  const n = Buffer.alloc(4), k = Buffer.alloc(4)
+  n.writeUInt32BE(dati.length); k.writeUInt32BE(crc32(c))
+  return Buffer.concat([n, c, k])
+}
+const ihdr = Buffer.alloc(13)
+ihdr.writeUInt32BE(800, 0); ihdr.writeUInt32BE(400, 4); ihdr[8] = 8
+scrivi('prova.png', Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), blocco('IHDR', ihdr), blocco('IDAT', deflateSync(Buffer.alloc(801 * 400, 90))), blocco('IEND', Buffer.alloc(0))]))
+const percento = async n => {
+  await page.click('#btn-opzioni')
+  await page.getByRole('button', { name: `${n}%`, exact: true }).click()
+  await page.waitForTimeout(500)
+  assert.match(await page.textContent('#riquadro-corpo'), new RegExp(`Grandezza: ${n}%`))
+  await page.click('dialog form button')
+}
+for (const [nome, cosa] of [['prova.pdf', '.pdf'], ['prova.docx', 'section.docx'], ['prova.pptx', '.diapositiva'], ['prova.xlsx', 'table'], ['prova.png', '.immagine img'], ['prova.txt', '.testo-doc p']]) {
+  await apri(nome)
+  const misura = async () => (await page.locator(cosa).first().boundingBox())[nome.endsWith('txt') ? 'height' : 'width']
+  const cento = await misura()
+  for (const n of [200, 150, 75, 50, 100]) {
+    await percento(n)
+    const ora = await misura()
+    assert.ok(Math.abs(ora / cento - n / 100) < 0.08, `${nome} al ${n}%: ${ora} su ${cento}`)
+  }
+}
+for (const nome of ['prova.pdf', 'prova.docx', 'prova.pptx', 'prova.xlsx', 'prova.png', 'prova.txt']) {
+  await apri(nome)
+  if (nome === 'prova.pdf') await percento(200)
+  await page.click('#btn-opzioni')
+  await page.getByRole('button', { name: '⤢ Adatta a pagina' }).click()
+  await page.waitForTimeout(800)
+  await page.click('dialog form button')
+  const [p, area] = await page.evaluate(() => [document.querySelector('.foglio .pagina, .foglio > .word'), document.querySelector('#pagine')].map(e => [e.getBoundingClientRect().width, e.getBoundingClientRect().height]))
+  assert.ok(p[0] <= area[0] + 1 && p[1] <= area[1] + 1, `${nome} non sta nello schermo: ${p} in ${area}`)
+  await page.screenshot({ path: `${U}/adatta-${nome.replace('.', '-')}.png` })
+}
+await apri('prova.xlsx')
+await page.click('#btn-modifica')
+await page.click('td[data-rif="A2"]'); await page.fill('#valore-cella', 'Angera'); await page.click('#btn-cella')
+await percento(150)
+assert.equal(await page.textContent('td[data-rif="A2"]'), 'Angera')
+const dopo = new ExcelJS.Workbook()
+await dopo.xlsx.load(await copia())
+assert.match(JSON.stringify(dopo.getWorksheet('Corsi').getCell('A2').value), /Angera/)
+
 // Scorrimento, colori, pagina intera
 await apri('prova.pdf')
 for (const nome of ['Sfoglia →', 'Una pagina per volta', 'Continuo ↓']) {

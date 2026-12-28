@@ -31,6 +31,7 @@ let annulla = []
 let strumentoPdf = null
 let cellaScelta = null
 let occupato = false
+let adattata = false // l'ultima grandezza scelta è "Adatta a pagina"
 
 /** Un'operazione sul file per volta: due tocchi ravvicinati non si pestano i piedi. */
 async function esclusiva(fn) {
@@ -110,17 +111,62 @@ function mostraOpzioni() {
   if (vista) {
     const zoom = crea('div', 'scelte')
     zoom.append(
-      bottone('A− più piccolo', () => ingrandisci(-0.2)),
-      bottone('A+ più grande', () => ingrandisci(0.2))
+      bottone('A− più piccolo', () => ingrandisci(scala - 0.2)),
+      bottone('A+ più grande', () => ingrandisci(scala + 0.2))
     )
-    contenuto.push(crea('p', '', 'Grandezza'), zoom)
+    const percentuali = crea('div', 'scelte')
+    for (const p of [200, 150, 100, 75, 50]) {
+      percentuali.append(bottone(`${p}%`, () => ingrandisci(p / 100), !adattata && Math.round(scala * 100) === p ? 'attivo' : ''))
+    }
+    const intero = bottone('⤢ Adatta a pagina', adatta, adattata ? 'attivo' : '')
+    intero.disabled = pagine.hidden
+    zoom.prepend(intero)
+    contenuto.push(crea('p', '', `Grandezza: ${Math.round(scala * 100)}%`), percentuali, zoom)
   }
   riquadro('Aspetto e scorrimento', ...contenuto)
 }
 
-async function ingrandisci(passo) {
-  scala = Math.min(3, Math.max(0.6, Math.round((scala + passo) * 10) / 10))
+const ingrandisci = nuova => esclusiva(async () => {
+  adattata = false
+  await ridimensiona(Math.max(0.5, nuova))
+  mostraOpzioni()
+})
+
+/** La pagina che si sta guardando sta tutta nello schermo, in larghezza e in altezza. */
+const adatta = () => esclusiva(async () => {
+  // Il testo va a capo in modo diverso quando cambia grandezza: si corregge in pochi passi.
+  for (let passo = 0; passo < 3; passo++) {
+    const r = vista.pagine[corrente].getBoundingClientRect()
+    const rapporto = Math.min((pagine.clientWidth - 20) / r.width, (pagine.clientHeight - 20) / r.height)
+    // Le pagine di testo sono già larghe quanto lo schermo: se ci stanno, restano così.
+    if (!r.width || !r.height || Math.abs(rapporto - 1) < 0.02) break
+    await ridimensiona(scala * rapporto)
+  }
+  adattata = true
+  vaiA(corrente, false)
+  mostraOpzioni()
+})
+
+async function ridimensiona(nuova) {
+  scala = Math.min(3, Math.max(0.15, Math.floor(nuova * 100) / 100))
+  // Le celle cambiate e non ancora salvate devono sopravvivere al ridisegno.
+  confermaCella()
+  const sospese = vista.modifiche instanceof Map ? vista.modifiche : null
   await disegna()
+  if (sospese) riportaCelle(sospese)
+}
+
+function riportaCelle(sospese) {
+  for (const [foglio, celle] of sospese) {
+    vista.modifiche.set(foglio, celle)
+    const pagina = vista.pagine.find(p => p.querySelector('h3')?.textContent === foglio)
+    for (const [rif, valore] of celle) {
+      const td = pagina?.querySelector(`td[data-rif="${rif}"]`)
+      if (!td) continue
+      td.textContent = valore
+      td.classList.add('cambiata')
+    }
+  }
 }
 
 // ---------- Pagine ----------
@@ -210,6 +256,7 @@ async function mostra(nuovo) {
   file = { ...nuovo, formato }
   corrente = 0
   scala = 1
+  adattata = false
   $('casa').hidden = true
   $('lettore').hidden = false
   $('piede').hidden = false

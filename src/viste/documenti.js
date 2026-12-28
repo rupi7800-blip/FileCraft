@@ -80,7 +80,7 @@ export function vistaImmagine(dati, { nome, scala }) {
   const img = crea('img')
   img.src = indirizzo
   img.alt = nome
-  pagina.style.zoom = scala
+  if (scala !== 1) Object.assign(img.style, { width: `${scala * 100}%`, maxWidth: 'none' })
   pagina.append(img)
   return vista([pagina], { chiudi: () => URL.revokeObjectURL(indirizzo) })
 }
