@@ -4,6 +4,7 @@ import { crea, decodifica, eUtf8 } from './comune.js'
 import { tipoDi, estensione, mimeDi } from './formati.js'
 import { apriTesti } from './office.js'
 import { salvaCelle } from './celle.js'
+import { tonoDi, volta } from './libro.js'
 
 const $ = id => document.getElementById(id)
 const pagine = $('pagine')
@@ -31,6 +32,10 @@ let annulla = []
 let strumentoPdf = null
 let cellaScelta = null
 let occupato = false
+let modo = null // null, 'lettura' o 'libro'
+let scalaPrima = 1
+let lux = null
+let girando = false
 let adattata = false // l'ultima grandezza scelta è "Adatta a pagina"
 
 /** Un'operazione sul file per volta: due tocchi ravvicinati non si pestano i piedi. */
@@ -85,8 +90,8 @@ function elencoFile(voci, apri) {
 
 function applicaScelte() {
   document.documentElement.dataset.tema = scelte.tema
-  pagine.classList.toggle('orizzontale', scelte.scorrimento === 'orizzontale')
-  pagine.classList.toggle('singola', scelte.scorrimento === 'singola')
+  pagine.classList.toggle('orizzontale', !modo && scelte.scorrimento === 'orizzontale')
+  pagine.classList.toggle('singola', Boolean(modo) || scelte.scorrimento === 'singola')
   memoria.scrivi('scelte', scelte)
 }
 
@@ -130,7 +135,7 @@ const ingrandisci = nuova => esclusiva(async () => {
   // Il minimo è 50%, ma se "Adatta a pagina" è sceso sotto, "più piccolo" non deve ingrandire.
   await ridimensiona(Math.max(Math.min(0.5, scala), nuova))
   adattata = false
-  mostraOpzioni()
+  if ($('riquadro').open) mostraOpzioni()
 })
 
 /** La pagina che si sta guardando sta tutta nello schermo, in larghezza e in altezza. */
@@ -180,6 +185,12 @@ function riportaCelle(sospese) {
 
 // ---------- Pagine ----------
 
+function aggiornaBarra() {
+  const percento = Math.round(scala * 100)
+  $('zoom-barra').value = percento
+  $('zoom-valore').textContent = `${percento}%`
+}
+
 function aggiornaPosizione() {
   if (!vista) return
   const n = vista.pagine.length
@@ -188,17 +199,18 @@ function aggiornaPosizione() {
   $('btn-indietro-pagina').disabled = corrente === 0
   $('btn-avanti-pagina').disabled = corrente === n - 1
   Array.from(pagine.children).forEach((f, i) => f.classList.toggle('corrente', i === corrente))
+  aggiornaBarra()
 }
 
 function vaiA(i, dolce = true) {
   corrente = i
   aggiornaPosizione()
   const f = pagine.children[corrente]
-  if (f && scelte.scorrimento !== 'singola') f.scrollIntoView({ behavior: dolce ? 'smooth' : 'instant', block: 'start', inline: 'start' })
+  if (f && !modo && scelte.scorrimento !== 'singola') f.scrollIntoView({ behavior: dolce ? 'smooth' : 'instant', block: 'start', inline: 'start' })
 }
 
 pagine.addEventListener('scroll', () => {
-  if (!vista || scelte.scorrimento === 'singola') return
+  if (!vista || modo || scelte.scorrimento === 'singola') return
   const fogli = Array.from(pagine.children)
   const orizzontale = scelte.scorrimento === 'orizzontale'
   const centro = orizzontale ? pagine.scrollLeft + pagine.clientWidth / 2 : pagine.scrollTop + pagine.clientHeight / 3
@@ -270,6 +282,7 @@ async function mostra(nuovo) {
   $('lettore').hidden = false
   $('piede').hidden = false
   $('btn-chiudi').hidden = false
+  $('btn-modo').hidden = false
   $('btn-intera').hidden = false
   $('btn-cartella').hidden = !(ponte.nativo && file.uri)
   $('titolo').textContent = file.nome
@@ -291,6 +304,7 @@ function chiudi(forza = false) {
   const daSalvare = sporco || vista?.modifiche instanceof Map && vista.modifiche.size > 0
   if (!forza && daSalvare && !confirm('Ci sono modifiche non salvate. Chiudere lo stesso?')) return false
   fermaVoce()
+  esciModo(false)
   intera(false)
   esciModifica()
   vista?.chiudi()
@@ -298,7 +312,7 @@ function chiudi(forza = false) {
   file = null
   pagine.replaceChildren()
   $('casa').hidden = false
-  for (const id of ['lettore', 'piede', 'btn-chiudi', 'btn-intera', 'btn-cartella']) $(id).hidden = true
+  for (const id of ['lettore', 'piede', 'btn-chiudi', 'btn-modo', 'btn-intera', 'btn-cartella']) $(id).hidden = true
   $('titolo').textContent = 'FileCraft'
   mostraRecenti()
   return true
@@ -360,6 +374,139 @@ function intera(attiva) {
   $('btn-esci-intera').hidden = !attiva
   ponte.paginaIntera(attiva)
 }
+
+// ---------- Lettura e libro ----------
+
+/** Pagina intera sullo schermo; se è molto lunga, a tutta larghezza e si avanza a schermate. */
+async function adattaModo() {
+  for (let passo = 0; passo < 3; passo++) {
+    const r = vista.pagine[corrente].getBoundingClientRect()
+    const largo = (pagine.clientWidth - 20) / r.width
+    const alto = (pagine.clientHeight - 20) / r.height
+    const rapporto = alto < largo * 0.7 ? largo : Math.min(largo, alto)
+    if (!r.width || !r.height || Math.abs(rapporto - 1) < 0.02) break
+    await ridimensiona(scala * rapporto)
+  }
+}
+
+function mostraModi() {
+  const d = crea('div', 'scelte')
+  const voce = (nome, testo) => bottone(testo, () => {
+    $('riquadro').close()
+    return nome ? entraModo(nome) : esciModo()
+  }, modo === nome ? 'attivo' : '')
+  d.append(voce(null, 'Normale'), voce('lettura', '📄 Lettura'), voce('libro', '📖 Libro'))
+  riquadro('Visualizzazione', d, crea('p', 'formati', 'Tocca i lati o scorri col dito per cambiare pagina. Tocca al centro per far comparire ✕. Libro regola anche luce e colori da solo.'))
+}
+
+function aggiornaTono() {
+  if (modo === 'libro') document.body.dataset.tono = tonoDi(lux, new Date().getHours(), document.body.dataset.tono)
+}
+
+let timerUscita
+function mostraUscita() {
+  $('btn-esci-intera').classList.remove('nascosto')
+  clearTimeout(timerUscita)
+  if (modo) timerUscita = setTimeout(() => $('btn-esci-intera').classList.add('nascosto'), 3000)
+}
+
+async function entraModo(nome) {
+  if (modifica) return avvisa('Prima chiudi la modifica con "Fine"')
+  fermaVoce()
+  if (!modo) scalaPrima = scala
+  else await esciLuce()
+  modo = nome
+  document.body.classList.remove('lettura', 'libro')
+  document.body.classList.add(nome)
+  intera(true)
+  applicaScelte()
+  aggiornaPosizione()
+  if (nome === 'libro') {
+    aggiornaTono()
+    await ponte.luce(true, valore => {
+      lux = valore
+      aggiornaTono()
+    })
+  }
+  mostraUscita()
+  await esclusiva(async () => {
+    await adattaModo()
+    await vista.prepara?.(corrente + 1)
+  })
+}
+
+async function esciLuce() {
+  if (modo !== 'libro') return
+  lux = null
+  delete document.body.dataset.tono
+  await ponte.luce(false)
+}
+
+/** ridisegna = false quando il documento sta per essere chiuso. */
+async function esciModo(ridisegna = true) {
+  if (!modo) return
+  const spegni = esciLuce()
+  modo = null
+  document.body.classList.remove('lettura', 'libro')
+  clearTimeout(timerUscita)
+  $('btn-esci-intera').classList.remove('nascosto')
+  intera(false)
+  applicaScelte()
+  await spegni
+  if (ridisegna && vista) await esclusiva(() => ridimensiona(scalaPrima))
+}
+
+/** Avanti o indietro: prima a schermate dentro la pagina lunga, poi alla pagina accanto. */
+async function sfoglia(verso) {
+  if (!vista || girando || occupato) return
+  const foglio = () => pagine.children[corrente]
+  const f = foglio()
+  const resto = verso > 0 ? f.scrollHeight - f.clientHeight - f.scrollTop : f.scrollTop
+  const dentro = resto > 4
+  const meta = corrente + (dentro ? 0 : verso)
+  if (meta < 0 || meta >= vista.pagine.length) return
+  girando = true
+  try {
+    if (!dentro) await vista.prepara?.(meta)
+    const cambia = () => {
+      if (dentro) return void (foglio().scrollTop += verso * Math.min(resto, f.clientHeight - 30))
+      corrente = meta
+      aggiornaPosizione()
+      // Tornando indietro si arriva in fondo alla pagina precedente.
+      foglio().scrollTop = verso > 0 ? 0 : foglio().scrollHeight
+    }
+    if (modo === 'libro') await volta(pagine, foglio, cambia, verso)
+    else cambia()
+    vista.prepara?.(corrente + verso)
+  } finally {
+    girando = false
+  }
+}
+
+let tocco = null
+pagine.addEventListener('pointerdown', ev => {
+  tocco = modo && ev.isPrimary ? { x: ev.clientX, y: ev.clientY } : null
+})
+pagine.addEventListener('pointercancel', () => (tocco = null))
+pagine.addEventListener('pointerup', ev => {
+  if (!tocco) return
+  const dx = ev.clientX - tocco.x
+  const dy = ev.clientY - tocco.y
+  tocco = null
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) return sfoglia(dx < 0 ? 1 : -1).catch(errore)
+  if (Math.abs(dx) > 10 || Math.abs(dy) > 10) return
+  const x = ev.clientX / innerWidth
+  if (x < 0.3) sfoglia(-1).catch(errore)
+  else if (x > 0.7) sfoglia(1).catch(errore)
+  else mostraUscita()
+})
+
+let timerMisura
+addEventListener('resize', () => {
+  clearTimeout(timerMisura)
+  timerMisura = setTimeout(() => modo && vista && esclusiva(adattaModo).catch(errore), 300)
+})
+setInterval(aggiornaTono, 60_000)
 
 // ---------- Lettura vocale ----------
 
@@ -489,6 +636,7 @@ function esciModifica() {
   $('barra-cella').hidden = true
   $('btn-modifica').classList.remove('attivo')
   $('btn-ascolta').disabled = false
+  $('grandezza').hidden = false
 }
 
 async function fineModifica() {
@@ -529,6 +677,7 @@ function mostraEditore(...contenuto) {
   editore.hidden = false
   pagine.hidden = true
   $('btn-ascolta').disabled = true
+  $('grandezza').hidden = true
 }
 
 function modificaTutto() {
@@ -709,7 +858,12 @@ $('btn-chiudi').onclick = () => chiudi()
 $('btn-opzioni').onclick = mostraOpzioni
 $('btn-cartella').onclick = () => mostraCartella(file.uri).catch(errore)
 $('btn-intera').onclick = () => intera(true)
-$('btn-esci-intera').onclick = () => intera(false)
+$('btn-esci-intera').onclick = () => (modo ? esciModo().catch(errore) : intera(false))
+$('btn-modo').onclick = mostraModi
+$('zoom-barra').oninput = () => ($('zoom-valore').textContent = `${$('zoom-barra').value}%`)
+$('zoom-barra').onchange = () => ingrandisci($('zoom-barra').value / 100).catch(errore).finally(aggiornaBarra)
+$('zoom-meno').onclick = () => ingrandisci(scala - 0.1).catch(errore)
+$('zoom-piu').onclick = () => ingrandisci(scala + 0.1).catch(errore)
 $('btn-indietro-pagina').onclick = () => vaiA(corrente - 1)
 $('btn-avanti-pagina').onclick = () => vaiA(corrente + 1)
 $('btn-ascolta').onclick = () => ascolta().catch(errore)
@@ -717,7 +871,7 @@ $('btn-modifica').onclick = () => avviaModifica().catch(errore)
 
 // Nello scorrimento a pagina singola si sfoglia anche toccando i bordi.
 pagine.addEventListener('click', ev => {
-  if (scelte.scorrimento !== 'singola' || modifica || !vista || ev.target.closest('td, a')) return
+  if (modo || scelte.scorrimento !== 'singola' || modifica || !vista || ev.target.closest('td, a')) return
   const x = ev.clientX / innerWidth
   if (x < 0.2) vaiA(corrente - 1)
   else if (x > 0.8) vaiA(corrente + 1)
@@ -726,6 +880,7 @@ pagine.addEventListener('click', ev => {
 /** Chiamata dal tasto "indietro" di Android: true se c'era qualcosa da chiudere. */
 window.fcIndietro = () => {
   if ($('riquadro').open) $('riquadro').close()
+  else if (modo) esciModo().catch(errore)
   else if (document.body.classList.contains('intera')) intera(false)
   else if (modifica) fineModifica().catch(errore)
   else if (file) chiudi()

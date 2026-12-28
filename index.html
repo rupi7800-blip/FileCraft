@@ -11,6 +11,7 @@
     <button id="btn-chiudi" class="icona" aria-label="Chiudi il documento" hidden>‹</button>
     <h1 id="titolo">FileCraft</h1>
     <button id="btn-cartella" class="icona" aria-label="Cartella del file" hidden>📁</button>
+    <button id="btn-modo" class="icona" aria-label="Modalità lettura e libro" hidden>📖</button>
     <button id="btn-intera" class="icona" aria-label="Pagina intera" hidden>⛶</button>
     <button id="btn-opzioni" class="icona" aria-label="Aspetto e scorrimento">⚙</button>
   </header>
@@ -43,6 +44,12 @@
       <button id="voce-dopo" class="icona" aria-label="Frase successiva">⏭</button>
       <label>Velocità <input id="voce-velocita" type="range" min="0.5" max="2" step="0.1" value="1"></label>
       <button id="voce-stop" class="icona" aria-label="Ferma la lettura">⏹</button>
+    </div>
+    <div id="grandezza">
+      <button id="zoom-meno" class="icona" aria-label="Rimpicciolisci">−</button>
+      <input id="zoom-barra" type="range" min="50" max="300" step="5" value="100" aria-label="Grandezza della pagina">
+      <button id="zoom-piu" class="icona" aria-label="Ingrandisci">＋</button>
+      <output id="zoom-valore">100%</output>
     </div>
     <nav>
       <button id="btn-indietro-pagina" class="icona" aria-label="Pagina precedente">◀</button>

@@ -29,10 +29,17 @@ export async function vistaPdf(dati, { larghezza, scala, chiediPassword }) {
   const larga = Math.min(larghezza - 20, 1000) * scala
   for (const el of pagine) Object.assign(el.style, { width: `${larga}px`, height: `${larga * base.height / base.width}px` })
 
-  async function disegna(i) {
+  function disegna(i) {
     const s = stato[i]
-    if (s.disegnata) return
-    s.disegnata = true
+    if (!s.disegnata) {
+      s.disegnata = true
+      s.fatto = traccia(i)
+    }
+    return s.fatto
+  }
+
+  async function traccia(i) {
+    const s = stato[i]
     const el = pagine[i]
     const pagina = await doc.getPage(i + 1)
     const fattore = larga / pagina.getViewport({ scale: 1 }).width
@@ -70,6 +77,11 @@ export async function vistaPdf(dati, { larghezza, scala, chiediPassword }) {
   return {
     pagine,
     stato,
+    /** Disegna in anticipo una pagina ancora nascosta, così è pronta quando si sfoglia. */
+    async prepara(i) {
+      stato.forEach((_, n) => Math.abs(n - i) > 3 && libera(n))
+      if (pagine[i]) await disegna(i).catch(e => console.warn(e))
+    },
     async segmenti(i) {
       const contenuto = await (await doc.getPage(i + 1)).getTextContent()
       const testo = contenuto.items.map(x => (x.str ?? '') + (x.hasEOL ? ' ' : '')).join('').replace(/-\s+(?=\p{Ll})/gu, '')

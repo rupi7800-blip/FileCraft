@@ -80,3 +80,12 @@ export function parla(testo, velocita) {
 }
 export const zitto = () => (nativo ? FC.zitto() : window.speechSynthesis?.cancel())
 export const paginaIntera = attiva => FC?.paginaIntera({ attiva })
+
+/** Accende la regolazione automatica della luminosità; chiama "cambia" con la luce misurata (lux). */
+let ascoltoLuce = null
+export async function luce(attiva, cambia) {
+  if (!nativo) return
+  await ascoltoLuce?.remove()
+  ascoltoLuce = attiva ? await FC.addListener('luce', e => cambia(e.lux)) : null
+  await FC.luce({ attiva })
+}

@@ -5,6 +5,10 @@ import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.UriPermission;
 import android.database.Cursor;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
@@ -12,6 +16,7 @@ import android.provider.OpenableColumns;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.util.Base64;
+import android.view.Window;
 import android.view.WindowManager;
 import androidx.activity.result.ActivityResult;
 import androidx.core.view.WindowCompat;
@@ -44,6 +49,24 @@ public class FileCraftPlugin extends Plugin {
     private PluginCall inLettura;
     private String idLettura;
     private Uri daAprire;
+    private boolean luceAttiva = false;
+    private float ultimaLuce = -1;
+
+    // Modalità libro: la luminosità segue la luce intorno e lo dice all'interfaccia per i colori.
+    private final SensorEventListener sensoreLuce = new SensorEventListener() {
+        @Override
+        public void onSensorChanged(SensorEvent e) {
+            float lux = e.values[0];
+            // Si reagisce solo a cambiamenti veri, per non far "respirare" lo schermo.
+            if (ultimaLuce >= 0 && Math.abs(lux - ultimaLuce) < Math.max(5f, ultimaLuce * 0.3f)) return;
+            ultimaLuce = lux;
+            luminosita((float) Math.min(0.85, Math.max(0.06, 0.06 + 0.2 * Math.log10(1 + lux))));
+            notifyListeners("luce", new JSObject().put("lux", (double) lux));
+        }
+
+        @Override
+        public void onAccuracyChanged(Sensor sensore, int precisione) { }
+    };
 
     @Override
     public void load() {
@@ -427,6 +450,42 @@ public class FileCraftPlugin extends Plugin {
     }
 
     // ---------- Schermo ----------
+
+    private void luminosita(float valore) {
+        getActivity().runOnUiThread(() -> {
+            Window finestra = getActivity().getWindow();
+            WindowManager.LayoutParams p = finestra.getAttributes();
+            p.screenBrightness = valore;
+            finestra.setAttributes(p);
+        });
+    }
+
+    private void ascoltaLuce(boolean si) {
+        SensorManager gestore = (SensorManager) getContext().getSystemService(android.content.Context.SENSOR_SERVICE);
+        gestore.unregisterListener(sensoreLuce);
+        ultimaLuce = -1;
+        Sensor sensore = gestore.getDefaultSensor(Sensor.TYPE_LIGHT);
+        if (si && sensore != null) gestore.registerListener(sensoreLuce, sensore, SensorManager.SENSOR_DELAY_NORMAL);
+        // Spenta la modalità, torna la luminosità scelta nel telefono.
+        else luminosita(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
+    }
+
+    @PluginMethod
+    public void luce(PluginCall call) {
+        luceAttiva = Boolean.TRUE.equals(call.getBoolean("attiva"));
+        ascoltaLuce(luceAttiva);
+        call.resolve();
+    }
+
+    @Override
+    protected void handleOnPause() {
+        if (luceAttiva) ascoltaLuce(false);
+    }
+
+    @Override
+    protected void handleOnResume() {
+        if (luceAttiva) ascoltaLuce(true);
+    }
 
     @PluginMethod
     public void paginaIntera(PluginCall call) {

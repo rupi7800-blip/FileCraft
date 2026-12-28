@@ -201,6 +201,57 @@ for (const nome of ['piccola.png', 'alta.png', 'prova.png']) {
   if (nome !== 'prova.png') assert.ok(img.width > area.width - 60 || img.height > area.height - 60 || nome === 'piccola.png' && img.width >= 290, `${nome} non adattata: ${img.width}x${img.height}`)
 }
 
+// Barra della grandezza
+await apri('prova.pdf')
+const largo = async () => (await page.locator('.pdf').first().boundingBox()).width
+const base = await largo()
+await page.locator('#zoom-barra').fill('150'); await page.waitForTimeout(600)
+assert.ok(Math.abs((await largo()) / base - 1.5) < 0.05)
+assert.equal(await page.textContent('#zoom-valore'), '150%')
+await page.click('#zoom-meno'); await page.waitForTimeout(600)
+assert.equal(await page.textContent('#zoom-valore'), '140%')
+
+// Lettura e libro: pagina centrata e intera, si sfoglia toccando e scorrendo
+const modo = async nome => {
+  await page.click('#btn-modo')
+  await page.getByRole('button', { name: nome }).click()
+  await page.waitForTimeout(900)
+}
+const centrata = async (nome, quale) => {
+  const r = await page.locator('#pagine > .foglio.corrente > *').boundingBox()
+  const a = await page.locator('#pagine').boundingBox()
+  assert.ok(r.width <= a.width + 1 && r.height <= a.height + 1, `${nome} ${quale} esce: ${r.width}x${r.height}`)
+  assert.ok(Math.abs((r.x - a.x) - (a.x + a.width - r.x - r.width)) < 3 && Math.abs((r.y - a.y) - (a.y + a.height - r.y - r.height)) < 3, `${nome} ${quale} non centrata`)
+}
+for (const nome of ['📄 Lettura', '📖 Libro']) {
+  await apri('prova.pdf')
+  await modo(nome)
+  assert.equal(await page.isVisible('#testata'), false)
+  await centrata('pdf', nome)
+  await page.mouse.click(370, 400); await page.waitForTimeout(800)
+  assert.match(await page.textContent('#posizione'), /2 \/ 3/, nome)
+  await centrata('pdf pagina 2', nome)
+  assert.ok((await page.locator('.foglio.corrente canvas').count()) === 1)
+  await page.mouse.move(100, 400); await page.mouse.down(); await page.mouse.move(280, 405); await page.mouse.up(); await page.waitForTimeout(800)
+  assert.match(await page.textContent('#posizione'), /1 \/ 3/, `${nome} scorrendo indietro`)
+  assert.equal(await page.locator('.volante').count(), 0)
+  await page.screenshot({ path: `${U}/modo-${nome.slice(3)}.png` })
+  await page.evaluate(() => window.fcIndietro()); await page.waitForTimeout(800)
+  assert.equal(await page.isVisible('#testata'), true)
+  assert.equal(await page.textContent('#zoom-valore'), '100%')
+}
+// Testo lungo: si avanza a schermate dentro la stessa pagina
+scrivi('lungo.txt', Array.from({ length: 100 }, (_, i) => `Riga ${i}`).join('\n'))
+await apri('lungo.txt')
+await modo('📖 Libro')
+await page.mouse.click(370, 400); await page.waitForTimeout(800)
+assert.ok(await page.evaluate(() => document.querySelector('.foglio.corrente').scrollTop > 400))
+await page.evaluate(() => (document.body.dataset.tono = 'notte'))
+await page.screenshot({ path: `${U}/modo-notte.png` })
+await page.click('#btn-esci-intera', { force: true }); await page.waitForTimeout(500)
+const { tonoDi } = await import('../src/libro.js')
+assert.deepEqual([tonoDi(null, 23), tonoDi(null, 12), tonoDi(5, 12), tonoDi(500, 23), tonoDi(20, 12, 'notte')], ['notte', 'giorno', 'notte', 'giorno', 'notte'])
+
 // La pagina guardata resta quella, e "più piccolo" non ingrandisce mai
 await apri('prova.pdf')
 await page.click('#btn-avanti-pagina'); await page.waitForTimeout(700)

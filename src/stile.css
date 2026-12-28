@@ -68,7 +68,7 @@ table.tabella { border-collapse:collapse; font-size:.9rem; background:var(--cart
 #editore h3 { color:var(--tenue); font-size:.95rem; }
 
 #piede { border-top:1px solid var(--bordo); }
-#piede nav, #voce, #strumenti, #barra-cella { display:flex; align-items:center; gap:6px; padding:6px 8px; }
+#piede nav, #voce, #strumenti, #grandezza, #barra-cella { display:flex; align-items:center; gap:6px; padding:6px 8px; }
 #strumenti { overflow-x:auto; white-space:nowrap; }
 #strumenti button { flex:0 0 auto; }
 #piede nav span { flex:1; text-align:center; color:var(--tenue); font-size:.85rem; }
@@ -84,3 +84,27 @@ dialog h2 { margin-top:0; font-size:1.1rem; }
 dialog .scelte { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
 dialog form { text-align:right; }
 #avviso { position:fixed; left:50%; bottom:130px; transform:translateX(-50%); width:max-content; max-width:90vw; background:var(--testo); color:var(--fondo); padding:10px 16px; border-radius:12px; z-index:10; }
+#grandezza { padding-block:0; }
+#grandezza input { flex:1; min-width:0; accent-color:var(--accento); }
+#grandezza output { min-width:3.5em; text-align:right; color:var(--tenue); font-size:.85rem; }
+
+/* Lettura e libro: una pagina alla volta, al centro dello schermo. */
+body.lettura #pagine, body.libro #pagine { touch-action:pan-y; }
+body.lettura #pagine > .foglio.corrente, body.libro #pagine > .foglio.corrente, .volante { display:flex; flex-direction:column; height:100%; overflow:auto; }
+body.lettura .foglio > *, body.libro .foglio > * { margin:auto; flex:0 0 auto; }
+body.lettura .foglio > .testo-doc, body.libro .foglio > .testo-doc, body.lettura .foglio > .word, body.libro .foglio > .word { margin-inline:0; align-self:stretch; }
+.volante { position:absolute; inset:0; padding:10px; background:var(--fondo); transform-origin:left center; backface-visibility:hidden; pointer-events:none; z-index:3; box-shadow:6px 0 18px rgba(0,0,0,.25); }
+#btn-esci-intera.nascosto { opacity:0; pointer-events:none; }
+
+/* Carta calda di giorno, più spenta la sera, scura di notte. */
+body.libro { --fondo:#e9dfc8; --carta:#f6eeda; --testo:#3d3326; --bordo:#d8cbac; --tenue:#7d6f58; --accento:#8a6f4a; }
+body.libro .foglio > * { box-shadow:0 2px 14px rgba(60,45,20,.18); }
+/* Un velo color carta toglie il blu a tutto lo schermo, senza intercettare il tocco. */
+body.libro::after { content:""; position:fixed; inset:0; pointer-events:none; mix-blend-mode:multiply; background:#f7e8c4; z-index:4; }
+body.libro[data-tono="sera"] { --fondo:#e9dfc8; }
+body.libro[data-tono="sera"]::after { background:#e6cc9a; }
+body.libro[data-tono="sera"] .foglio > * { filter:brightness(.94); }
+body.libro[data-tono="notte"]::after { background:#f0d2a0; }
+body.libro[data-tono="notte"] { --fondo:#14110d; --carta:#f6eeda; --bordo:#2c261d; }
+body.libro[data-tono="notte"] .foglio > * { filter:invert(.87) hue-rotate(180deg) sepia(.35) brightness(.9); }
+body.libro[data-tono="notte"] .foglio > .immagine, body.libro[data-tono="notte"] .foglio img { filter:sepia(.3) brightness(.6); }
