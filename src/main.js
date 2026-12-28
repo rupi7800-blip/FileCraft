@@ -562,7 +562,13 @@ async function leggi() {
     const s = lettura.segmenti[lettura.i]
     segnaLettura(s.elemento)
     if (!s.elemento.classList.contains('pagina')) s.elemento.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-    const r = await ponte.parla(s.testo, Number($('voce-velocita').value), scelte.voce)
+    let r
+    try {
+      r = await ponte.parla(s.testo, Number($('voce-velocita').value), scelte.voce)
+    } catch (e) {
+      if (turno === lettura.turno) fermaVoce()
+      throw e
+    }
     if (turno !== lettura.turno || r.interrotto) return
     lettura.i++
   }

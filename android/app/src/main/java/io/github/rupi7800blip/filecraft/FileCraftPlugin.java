@@ -11,6 +11,8 @@ import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.speech.tts.TextToSpeech;
@@ -50,8 +52,8 @@ public class FileCraftPlugin extends Plugin {
     private TextToSpeech voce;
     private boolean vocePronta = false;
     private final List<Object[]> inFila = new ArrayList<>();
-    private PluginCall inLettura;
-    private String idLettura;
+    private volatile PluginCall inLettura;
+    private volatile String idLettura;
     private Uri daAprire;
     private boolean luceAttiva = false;
     private float ultimaLuce = -1;
@@ -406,20 +408,30 @@ public class FileCraftPlugin extends Plugin {
             }
             inFila.add(new Object[]{call, azione});
             if (voce != null) return;
-            voce = new TextToSpeech(getContext(), stato -> getActivity().runOnUiThread(() -> {
-                vocePronta = stato == TextToSpeech.SUCCESS;
-                List<Object[]> attese = new ArrayList<>(inFila);
-                inFila.clear();
-                if (!vocePronta) {
-                    voce.shutdown();
-                    voce = null;
-                }
-                for (Object[] a : attese) {
-                    if (vocePronta) ((Runnable) a[1]).run();
-                    else ((PluginCall) a[0]).reject("Sul telefono non è disponibile la sintesi vocale");
-                }
+            final TextToSpeech[] motore = new TextToSpeech[1];
+            motore[0] = new TextToSpeech(getContext(), stato -> getActivity().runOnUiThread(() -> {
+                if (voce == motore[0]) voceAccesa(stato == TextToSpeech.SUCCESS);
             }));
+            voce = motore[0];
+            // Un motore che non risponde non deve lasciare l'app in attesa: si rinuncia e si potrà ritentare.
+            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                if (voce == motore[0] && !vocePronta) voceAccesa(false);
+            }, 8000);
         });
+    }
+
+    private void voceAccesa(boolean riuscita) {
+        vocePronta = riuscita;
+        List<Object[]> attese = new ArrayList<>(inFila);
+        inFila.clear();
+        if (!riuscita && voce != null) {
+            voce.shutdown();
+            voce = null;
+        }
+        for (Object[] a : attese) {
+            if (riuscita) ((Runnable) a[1]).run();
+            else ((PluginCall) a[0]).reject("Sul telefono non è disponibile la sintesi vocale");
+        }
     }
 
     @PluginMethod
