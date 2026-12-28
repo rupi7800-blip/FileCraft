@@ -128,7 +128,8 @@ function mostraOpzioni() {
 
 const ingrandisci = nuova => esclusiva(async () => {
   adattata = false
-  await ridimensiona(Math.max(0.5, nuova))
+  // Il minimo è 50%, ma se "Adatta a pagina" è sceso sotto, "più piccolo" non deve ingrandire.
+  await ridimensiona(Math.max(Math.min(0.5, scala), nuova))
   mostraOpzioni()
 })
 
@@ -148,12 +149,20 @@ const adatta = () => esclusiva(async () => {
 })
 
 async function ridimensiona(nuova) {
-  scala = Math.min(3, Math.max(0.15, Math.floor(nuova * 100) / 100))
+  const prima = scala
+  const dove = corrente
+  scala = Math.min(3, Math.max(0.15, Math.floor(nuova * 100 + 1e-6) / 100))
   // Le celle cambiate e non ancora salvate devono sopravvivere al ridisegno.
   confermaCella()
   const sospese = vista.modifiche instanceof Map ? vista.modifiche : null
-  await disegna()
+  try {
+    await disegna()
+  } catch (e) {
+    scala = prima
+    throw e
+  }
   if (sospese) riportaCelle(sospese)
+  vaiA(dove, false)
 }
 
 function riportaCelle(sospese) {
