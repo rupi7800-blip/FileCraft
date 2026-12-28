@@ -101,6 +101,14 @@ public class FileCraftPlugin extends Plugin {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");
+        JSArray tipi = call.getArray("tipi");
+        if (tipi != null && tipi.length() > 0) {
+            try {
+                i.putExtra(Intent.EXTRA_MIME_TYPES, tipi.<String>toList().toArray(new String[0]));
+            } catch (org.json.JSONException ignorata) {
+                // senza filtro si vedono tutti i file
+            }
+        }
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         startActivityForResult(call, i, "scelto");

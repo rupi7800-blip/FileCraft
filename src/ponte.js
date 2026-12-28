@@ -1,5 +1,5 @@
 // Unico punto di contatto con Android. Nel navigatore (prove e sviluppo) offre sostituti semplici.
-import { Capacitor, registerPlugin } from '@capacitor/core'
+import { Capacitor, registerPlugin, SystemBars, SystemBarsStyle } from '@capacitor/core'
 
 export const nativo = Capacitor.isNativePlatform()
 const FC = nativo ? registerPlugin('FileCraft') : null
@@ -11,10 +11,11 @@ async function leggiCopia(r) {
   return { uri: r.uri, nome: r.nome, tipo: r.tipo, dati: new Uint8Array(await risposta.arrayBuffer()) }
 }
 
-function scegliNelNavigatore() {
+function scegliNelNavigatore(tipi) {
   return new Promise(risolvi => {
     const i = document.createElement('input')
     i.type = 'file'
+    if (tipi) i.accept = tipi.join(',')
     i.onchange = async () => {
       const f = i.files[0]
       risolvi(f ? { uri: '', nome: f.name, tipo: f.type, dati: new Uint8Array(await f.arrayBuffer()) } : null)
@@ -24,7 +25,12 @@ function scegliNelNavigatore() {
   })
 }
 
-export const apri = async () => (nativo ? leggiCopia(await FC.apri()) : scegliNelNavigatore())
+export const apri = async tipi => (nativo ? leggiCopia(await FC.apri(tipi ? { tipi } : {})) : scegliNelNavigatore(tipi))
+
+/** Orologio e icone del telefono chiari sui fondi scuri, e viceversa. */
+export function barreDiSistema(fondoScuro) {
+  if (nativo) SystemBars.setStyle({ style: fondoScuro ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(e => console.warn(e))
+}
 export const riapri = async uri => leggiCopia(await FC.riapri({ uri }))
 export const inAttesa = async () => (nativo ? leggiCopia(await FC.inAttesa()) : null)
 export const quandoArrivaDaFuori = fn => FC?.addListener('apriDaFuori', fn)

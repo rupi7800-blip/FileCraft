@@ -1,7 +1,8 @@
 import './stile.css'
 import * as ponte from './ponte.js'
 import { crea, decodifica, eUtf8 } from './comune.js'
-import { tipoDi, estensione, mimeDi } from './formati.js'
+import { tipoDi, estensione, mimeDi, gruppi } from './formati.js'
+import { STILI, saluto } from './stili.js'
 import { apriTesti } from './office.js'
 import { salvaCelle } from './celle.js'
 import { tonoDi, volta } from './libro.js'
@@ -20,7 +21,7 @@ const memoria = {
   },
   scrivi: (chiave, valore) => localStorage.setItem(chiave, JSON.stringify(valore))
 }
-const scelte = { tema: 'salvia', scorrimento: 'verticale', voce: '', ...memoria.leggi('scelte', {}) }
+const scelte = { stile: 'lago', tema: 'salvia', scorrimento: 'verticale', voce: '', ...memoria.leggi('scelte', {}) }
 
 let file = null // { uri, nome, tipo, dati }
 let vista = null
@@ -96,10 +97,23 @@ function elencoFile(voci, apri) {
 // ---------- Aspetto e scorrimento ----------
 
 function applicaScelte() {
-  document.documentElement.dataset.tema = scelte.tema
+  if (!STILI[scelte.stile]) scelte.stile = 'lago'
+  const radice = document.documentElement
+  radice.dataset.stile = scelte.stile
+  // I quattro colori valgono solo per lo stile classico.
+  if (scelte.stile === 'classico') radice.dataset.tema = scelte.tema
+  else delete radice.dataset.tema
+  aggiornaBarreSistema()
   pagine.classList.toggle('orizzontale', !modo && scelte.scorrimento === 'orizzontale')
   pagine.classList.toggle('singola', Boolean(modo) || scelte.scorrimento === 'singola')
   memoria.scrivi('scelte', scelte)
+}
+
+function aggiornaBarreSistema() {
+  const scuro = modo === 'libro' ? document.body.dataset.tono === 'notte'
+    : scelte.stile === 'classico' ? scelte.tema === 'notte'
+      : STILI[scelte.stile].scuro[file ? 1 : 0]
+  ponte.barreDiSistema(scuro)
 }
 
 function mostraOpzioni() {
@@ -116,8 +130,15 @@ function mostraOpzioni() {
     }
     return d
   }
+  const stili = gruppo('stile', Object.entries(STILI).map(([k, v]) => [k, v.nome]))
+  Object.values(STILI).forEach((v, i) => {
+    const campione = crea('span', 'campione')
+    campione.style.background = `linear-gradient(135deg, ${v.prova[0]} 50%, ${v.prova[1]} 50%)`
+    stili.children[i].prepend(campione)
+  })
   const contenuto = [
-    crea('p', '', 'Colori'), gruppo('tema', [['salvia', 'Salvia'], ['sabbia', 'Sabbia'], ['acqua', 'Acqua'], ['notte', 'Notte']]),
+    crea('p', '', 'Stile'), stili,
+    ...(scelte.stile === 'classico' ? [crea('p', '', 'Colori'), gruppo('tema', [['salvia', 'Salvia'], ['sabbia', 'Sabbia'], ['acqua', 'Acqua'], ['notte', 'Notte']])] : []),
     crea('p', '', 'Scorrimento'), gruppo('scorrimento', [['verticale', 'Continuo ↓'], ['orizzontale', 'Sfoglia →'], ['singola', 'Una pagina per volta']])
   ]
   if (vista) {
@@ -294,6 +315,8 @@ async function mostra(nuovo) {
   adattata = false
   daRipristinare = false
   $('casa').hidden = true
+  document.body.classList.remove('in-casa')
+  aggiornaBarreSistema()
   $('lettore').hidden = false
   $('piede').hidden = false
   $('btn-chiudi').hidden = false
@@ -327,6 +350,8 @@ function chiudi(forza = false) {
   file = null
   pagine.replaceChildren()
   $('casa').hidden = false
+  document.body.classList.add('in-casa')
+  aggiornaBarreSistema()
   for (const id of ['lettore', 'piede', 'btn-chiudi', 'btn-modo', 'btn-intera', 'btn-cartella']) $(id).hidden = true
   $('titolo').textContent = 'FileCraft'
   mostraRecenti()
@@ -336,7 +361,7 @@ function chiudi(forza = false) {
 function ricorda({ uri, nome }) {
   if (!uri) return
   const altri = memoria.leggi('recenti', []).filter(r => r.uri !== uri)
-  memoria.scrivi('recenti', [{ uri, nome }, ...altri].slice(0, 15))
+  memoria.scrivi('recenti', [{ uri, nome, quando: Date.now() }, ...altri].slice(0, 15))
 }
 
 const riapri = async v => {
@@ -352,7 +377,16 @@ const riapri = async v => {
 
 function mostraRecenti() {
   const voci = memoria.leggi('recenti', [])
-  $('recenti').replaceChildren(...elencoFile(voci, riapri).children)
+  $('recenti').replaceChildren(...voci.map(v => {
+    const b = bottone('', () => riapri(v), 'recente')
+    const testo = crea('span')
+    testo.append(crea('b', '', v.nome), crea('small', '', v.quando ? new Date(v.quando).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }) : ''))
+    b.append(crea('span', 'sigla', estensione(v.nome).slice(0, 4).toUpperCase() || '?'), testo)
+    const li = crea('li')
+    li.append(b)
+    return li
+  }))
+  $('saluto').textContent = saluto(new Date().getHours())
   if (!voci.length) $('recenti').append(crea('li', 'formati', 'Qui compariranno gli ultimi file aperti.'))
 }
 
@@ -416,7 +450,9 @@ function mostraModi() {
 }
 
 function aggiornaTono() {
-  if (modo === 'libro') document.body.dataset.tono = tonoDi(lux, new Date().getHours(), document.body.dataset.tono)
+  if (modo !== 'libro') return
+  document.body.dataset.tono = tonoDi(lux, new Date().getHours(), document.body.dataset.tono)
+  aggiornaBarreSistema()
 }
 
 let timerUscita
@@ -944,6 +980,7 @@ function preparaDisegno() {
 // ---------- Comandi ----------
 
 $('btn-apri').onclick = () => ponte.apri().then(mostra).catch(errore)
+document.querySelectorAll('.tessera').forEach(t => (t.onclick = () => ponte.apri(gruppi[t.dataset.tipo]).then(mostra).catch(errore)))
 $('btn-sfoglia').hidden = !ponte.nativo
 $('btn-sfoglia').onclick = () => mostraCartella('').catch(errore)
 $('btn-chiudi').onclick = () => chiudi()

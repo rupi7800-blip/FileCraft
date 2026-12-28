@@ -6,23 +6,37 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
   <title>FileCraft</title>
 </head>
-<body>
+<body class="in-casa">
   <header id="testata">
-    <button id="btn-chiudi" class="icona" aria-label="Chiudi il documento" hidden>‹</button>
+    <button id="btn-chiudi" class="icona" aria-label="Chiudi il documento" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     <h1 id="titolo">FileCraft</h1>
-    <button id="btn-cartella" class="icona" aria-label="Cartella del file" hidden>📁</button>
-    <button id="btn-modo" class="icona" aria-label="Modalità lettura e libro" hidden>📖</button>
-    <button id="btn-intera" class="icona" aria-label="Pagina intera" hidden>⛶</button>
-    <button id="btn-opzioni" class="icona" aria-label="Aspetto e scorrimento">⚙</button>
+    <button id="btn-cartella" class="icona" aria-label="Cartella del file" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h6l2 2h8v9H4z"/></svg></button>
+    <button id="btn-modo" class="icona" aria-label="Modalità lettura e libro" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-2-2-5-2-8-1v13c3-1 6-1 8 1 2-2 5-2 8-1V5c-3-1-6-1-8 1zM12 6v13"/></svg></button>
+    <button id="btn-intera" class="icona" aria-label="Pagina intera" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+    <button id="btn-opzioni" class="icona" aria-label="Aspetto e scorrimento"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9a3 3 0 100 6 3 3 0 000-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg></button>
   </header>
 
   <main id="casa">
-    <p class="motto">Leggi, ascolta e correggi i tuoi documenti.</p>
-    <button id="btn-apri" class="grande">Apri un file</button>
-    <button id="btn-sfoglia" class="grande secondario">Sfoglia una cartella</button>
-    <p class="formati">PDF · Word · Excel · PowerPoint · testo · CSV · OpenDocument · EPUB · immagini</p>
-    <h2>Recenti</h2>
-    <ul id="recenti" class="elenco"></ul>
+    <div class="insegna">
+      <div id="saluto" class="saluto"></div>
+      <h2>FileCraft</h2>
+      <p>Leggi, ascolta e correggi.</p>
+    </div>
+    <div class="contenuto">
+      <button id="btn-apri" class="carta-apri"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h6l2 2h8v10H4z"/></svg><span><b>Apri un file</b><small>dal telefono o dal cloud</small></span><i>›</i></button>
+      <button id="btn-sfoglia" class="sfoglia">Sfoglia una cartella</button>
+      <div class="tessere">
+        <button class="tessera" data-tipo="pdf">PDF</button>
+        <button class="tessera" data-tipo="word">Word</button>
+        <button class="tessera" data-tipo="excel">Excel</button>
+        <button class="tessera" data-tipo="slide">Slide</button>
+        <button class="tessera" data-tipo="testo">Testo</button>
+        <button class="tessera" data-tipo="epub">EPUB</button>
+      </div>
+      <p class="formati">Anche CSV, OpenDocument, HTML e immagini.</p>
+      <h3>Recenti</h3>
+      <ul id="recenti" class="elenco"></ul>
+    </div>
   </main>
 
   <main id="lettore" hidden>
@@ -56,8 +70,8 @@
       <button id="btn-indietro-pagina" class="icona" aria-label="Pagina precedente">◀</button>
       <span id="posizione"></span>
       <button id="btn-avanti-pagina" class="icona" aria-label="Pagina successiva">▶</button>
-      <button id="btn-ascolta">🔊 Ascolta</button>
-      <button id="btn-modifica">✎ Modifica</button>
+      <button id="btn-ascolta" class="princ"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9v6h4l5 4V5L9 9zM17 9c1.5 1.5 1.5 4.5 0 6"/></svg> Ascolta</button>
+      <button id="btn-modifica"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></svg> Modifica</button>
     </nav>
   </footer>
 

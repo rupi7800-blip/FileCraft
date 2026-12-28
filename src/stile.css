@@ -15,10 +15,31 @@ button.icona { border:none; background:transparent; min-width:44px; padding:6px;
 input[type=text], textarea { background:var(--carta); border:1px solid var(--bordo); border-radius:8px; padding:8px; color:var(--testo); }
 #testata { display:flex; align-items:center; gap:4px; padding:6px 8px; border-bottom:1px solid var(--bordo); }
 #testata h1 { flex:1; min-width:0; margin:0 6px; font-size:1.1rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#casa { flex:1; overflow:auto; padding:20px; text-align:center; }
-.motto { color:var(--tenue); }
-.grande { display:block; width:100%; max-width:420px; margin:12px auto; padding:16px; border-radius:16px; background:var(--accento); color:var(--su-accento); border:none; font-size:1.1rem; }
-.grande.secondario { background:var(--carta); color:var(--testo); border:1px solid var(--bordo); }
+#casa { flex:1; overflow:auto; }
+body.in-casa { padding-top:0; }
+body.in-casa #testata { position:absolute; z-index:2; top:var(--safe-area-inset-top, env(safe-area-inset-top)); right:var(--safe-area-inset-right, env(safe-area-inset-right)); border:0; background:none; }
+body.in-casa #testata h1 { display:none; }
+.insegna { padding:calc(var(--safe-area-inset-top, env(safe-area-inset-top)) + 34px) 24px 22px; }
+.insegna .saluto { font-size:.75rem; letter-spacing:2px; text-transform:uppercase; }
+.insegna h2 { margin:8px 0 0; font-size:2.1rem; line-height:1.15; }
+.insegna p { margin:4px 0 0; font-size:.9rem; opacity:.85; }
+#casa .contenuto { max-width:520px; margin:0 auto; padding:0 20px 24px; }
+.carta-apri { display:flex; align-items:center; gap:14px; width:100%; text-align:left; padding:16px 18px; }
+.carta-apri span { flex:1; }
+.carta-apri b { display:block; }
+.carta-apri small { display:block; font-size:.75rem; opacity:.75; }
+.carta-apri svg, .carta-apri i { color:var(--accento); font-style:normal; flex:0 0 auto; }
+.sfoglia { display:block; width:100%; margin-top:10px; }
+.tessere { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin-top:16px; }
+.tessera { height:62px; font-weight:600; }
+#casa .formati { text-align:center; margin:10px 0 0; }
+#casa h3 { margin:20px 4px 8px; font-size:.8rem; letter-spacing:2px; text-transform:uppercase; color:var(--tenue); }
+.recente { display:flex; align-items:center; gap:12px; }
+.recente .sigla { flex:0 0 42px; height:42px; display:flex; align-items:center; justify-content:center; font-size:.65rem; font-weight:700; border-radius:10px; background:var(--fondo); color:var(--accento); }
+.recente b { display:block; font-size:.9rem; }
+.recente small { display:block; color:var(--tenue); font-size:.75rem; }
+#btn-ascolta, #btn-modifica { display:flex; align-items:center; gap:6px; padding-inline:12px; }
+.campione { display:inline-block; width:18px; height:18px; border-radius:50%; margin-right:8px; vertical-align:-3px; border:1px solid var(--bordo); }
 .formati { color:var(--tenue); font-size:.85rem; }
 .elenco { list-style:none; padding:0; max-width:520px; margin:0 auto; text-align:left; }
 .elenco button { width:100%; text-align:left; margin-bottom:8px; overflow-wrap:anywhere; }
@@ -71,7 +92,7 @@ table.tabella { border-collapse:collapse; font-size:.9rem; background:var(--cart
 #piede nav, #voce, #strumenti, #grandezza, #barra-cella { display:flex; align-items:center; gap:6px; padding:6px 8px; }
 #strumenti { overflow-x:auto; white-space:nowrap; }
 #strumenti button { flex:0 0 auto; }
-#piede nav span { flex:1; text-align:center; color:var(--tenue); font-size:.85rem; }
+#piede nav span { flex:1; white-space:nowrap; text-align:center; color:var(--tenue); font-size:.85rem; }
 #voce label { flex:1; display:flex; align-items:center; gap:6px; font-size:.85rem; }
 #voce input { flex:1; min-width:0; accent-color:var(--accento); }
 #barra-cella { border-top:1px solid var(--bordo); }
@@ -110,3 +131,79 @@ body.libro[data-tono="notte"] .foglio > * { filter:invert(.87) hue-rotate(180deg
 body.libro[data-tono="notte"] .foglio > .immagine, body.libro[data-tono="notte"] .foglio img { filter:sepia(.3) brightness(.6); }
 dialog details summary { padding:8px 0; cursor:pointer; }
 dialog .elenco button.attivo { background:var(--accento); }
+
+/* ---------- Stile Lago: acqua e cielo, forme morbide ---------- */
+:root[data-stile="lago"] { --fondo:#eaf3f5; --carta:#fff; --testo:#173a45; --tenue:#5d7f89; --accento:#1f7a8c; --bordo:#d3e6e9; --segno:#ffe9a8; }
+[data-stile="lago"] .insegna { color:#fff; background:linear-gradient(160deg,#1f7a8c,#4aa6a0 60%,#8fcfc0); padding-bottom:52px; border-radius:0 0 50% 50% / 0 0 26px 26px; }
+:root[data-stile="lago"] body.in-casa #testata { color:#fff; }
+[data-stile="lago"] .carta-apri { position:relative; margin-top:-28px; border:0; border-radius:22px; box-shadow:0 10px 30px #1f7a8c33; }
+[data-stile="lago"] :is(.tessera, .elenco button) { border:0; border-radius:16px; box-shadow:0 2px 10px #173a4512; }
+[data-stile="lago"] .recente .sigla { background:#d9eef0; }
+:root[data-stile="lago"] body:not(.libro) .testo-doc { border:0; border-radius:22px; box-shadow:0 8px 28px #173a4518; }
+[data-stile="lago"] #piede { background:var(--carta); border:0; margin:6px 10px 10px; border-radius:26px; box-shadow:0 6px 24px #173a4522; }
+[data-stile="lago"] .princ { background:var(--accento); color:#fff; border:0; border-radius:18px; }
+
+/* ---------- Stile Carta e inchiostro: come una rivista ---------- */
+:root[data-stile="carta"] { --fondo:#f6f1e7; --carta:#fbf8f1; --testo:#221d18; --tenue:#7a6f62; --accento:#b4532a; --bordo:#cfc4b2; --segno:#f1d9a6; }
+:root[data-stile="carta"] body { font-family:"Bitstream Charter", "Noto Serif", serif; }
+[data-stile="carta"] .insegna { border-bottom:3px double var(--testo); }
+[data-stile="carta"] .insegna h2 { font-size:2.9rem; font-weight:400; letter-spacing:-1px; }
+[data-stile="carta"] .saluto { color:var(--accento); font-weight:700; }
+[data-stile="carta"] #casa .contenuto { padding-top:18px; }
+[data-stile="carta"] .carta-apri { background:transparent; border:1px solid var(--testo); border-radius:2px; }
+[data-stile="carta"] :is(.tessera, .elenco button) { background:transparent; border:0; border-bottom:1px solid var(--bordo); border-radius:0; }
+[data-stile="carta"] .recente .sigla { border:1px solid var(--accento); border-radius:2px; background:transparent; }
+:root[data-stile="carta"] body:not(.libro) .testo-doc { border:0; background:var(--fondo); }
+[data-stile="carta"] .testo-doc h1, [data-stile="carta"] .testo-doc h2 { font-weight:400; }
+[data-stile="carta"] .testo-doc :is(h1, h2) + p::first-letter { float:left; font-size:3.2em; line-height:.95; padding:2px 8px 0 0; color:var(--accento); }
+[data-stile="carta"] #piede { border-top:1px solid var(--testo); }
+[data-stile="carta"] .princ { background:var(--testo); color:var(--fondo); border-radius:2px; }
+
+/* ---------- Stile Bosco di notte: scura, accento ambra ---------- */
+:root[data-stile="bosco"] { --fondo:#0f1a17; --carta:#182622; --testo:#e8e4d6; --tenue:#8ea39a; --accento:#e0a84e; --su-accento:#1a1408; --bordo:#2b3d37; --segno:#5c4a22; color-scheme:dark; }
+:root[data-stile="bosco"] body:not(.libro) { background:radial-gradient(120% 70% at 80% 0%,#1f3a31,#0f1a17 70%); }
+[data-stile="bosco"] .insegna h2 { font-weight:300; letter-spacing:6px; text-transform:uppercase; }
+[data-stile="bosco"] .saluto { color:var(--accento); }
+[data-stile="bosco"] .carta-apri { background:#e0a84e14; border:1px solid #e0a84e66; border-radius:18px; }
+[data-stile="bosco"] :is(.tessera, .elenco button) { background:#ffffff08; border:1px solid #ffffff14; border-radius:14px; }
+[data-stile="bosco"] .recente .sigla { background:#e0a84e1c; }
+:root[data-stile="bosco"] body:not(.libro) .testo-doc { border-radius:16px; }
+[data-stile="bosco"] .testo-doc :is(h1, h2, h3) { color:var(--accento); }
+[data-stile="bosco"] #piede { background:#14211d; border-radius:24px 24px 0 0; }
+[data-stile="bosco"] .princ { background:var(--accento); color:var(--su-accento); border:0; border-radius:16px; }
+
+/* ---------- Stile Bottega: legno e persiane ---------- */
+:root[data-stile="bottega"] { --fondo:#efe3cf; --carta:#fbf5ea; --testo:#3b2a1c; --tenue:#8a7057; --accento:#5c6f4a; --bordo:#d8c2a0; --segno:#f3dc97; }
+:root[data-stile="bottega"] body { font-family:"Noto Serif", serif; }
+[data-stile="bottega"] .insegna { color:#fbf0dc; text-shadow:0 2px 4px #0007; background:repeating-linear-gradient(180deg,#8a5a34 0 15px,#9c6a40 15px 19px,#5f3b20 19px 22px); border-bottom:8px solid #4a2d17; }
+:root[data-stile="bottega"] body.in-casa #testata { color:#fbf0dc; }
+[data-stile="bottega"] #casa .contenuto { padding-top:18px; }
+[data-stile="bottega"] .carta-apri { background:var(--accento); color:#fbf5ea; border:0; border-radius:10px; box-shadow:0 5px 0 #3f4d32; outline:1px dashed #fbf5ea88; outline-offset:-7px; }
+[data-stile="bottega"] .carta-apri :is(svg, i) { color:#fbf5ea; }
+[data-stile="bottega"] .tessera { border:2px solid #c9ab83; border-radius:8px; box-shadow:0 3px 0 #c9ab83; }
+[data-stile="bottega"] .elenco button { border-left:7px solid #8a5a34; border-radius:6px; }
+[data-stile="bottega"] .recente .sigla { background:#8a5a34; color:#fbf0dc; border-radius:6px; }
+:root[data-stile="bottega"] body:not(.libro) .testo-doc { border-radius:6px; box-shadow:0 4px 14px #3b2a1c2a; }
+[data-stile="bottega"] #piede { background:#6e4628; color:#fbf0dc; border-top:6px solid #4a2d17; }
+[data-stile="bottega"] #piede :is(span, output) { color:#e8d3b0; }
+[data-stile="bottega"] #piede button:not(.icona):not(.attivo) { color:#3b2a1c; }
+[data-stile="bottega"] #piede input[type=range] { accent-color:#fbf5ea; }
+
+/* ---------- Stile Essenziale: bianco, caratteri grandi ---------- */
+:root[data-stile="essenziale"] { --fondo:#fff; --carta:#fff; --testo:#14161a; --tenue:#6f757e; --accento:#14161a; --bordo:#e6e8ec; --segno:#fff0a8; }
+[data-stile="essenziale"] .insegna h2 { font-size:2.6rem; font-weight:800; letter-spacing:-1.5px; }
+[data-stile="essenziale"] .carta-apri { background:#14161a; color:#fff; border:0; border-radius:999px; padding-inline:24px; }
+[data-stile="essenziale"] .carta-apri :is(svg, i) { color:#fff; }
+[data-stile="essenziale"] .tessera { border:0; border-radius:20px; color:#14161a; }
+[data-stile="essenziale"] .tessera:nth-child(1) { background:#ffe3df; }
+[data-stile="essenziale"] .tessera:nth-child(2) { background:#dfe9ff; }
+[data-stile="essenziale"] .tessera:nth-child(3) { background:#dcf3e2; }
+[data-stile="essenziale"] .tessera:nth-child(4) { background:#ffeccc; }
+[data-stile="essenziale"] .tessera:nth-child(5) { background:#eee6ff; }
+[data-stile="essenziale"] .tessera:nth-child(6) { background:#d9f1f4; }
+[data-stile="essenziale"] .elenco button { border:0; padding-inline:0; }
+[data-stile="essenziale"] .recente .sigla { background:#f2f3f5; border-radius:50%; }
+:root[data-stile="essenziale"] body:not(.libro) .testo-doc { border:0; }
+[data-stile="essenziale"] .testo-doc :is(h1, h2) { font-weight:800; letter-spacing:-.5px; }
+[data-stile="essenziale"] #piede { background:#f4f5f7; border:0; margin:6px 12px 12px; border-radius:30px; }
+[data-stile="essenziale"] .princ { background:#14161a; color:#fff; border-radius:999px; }

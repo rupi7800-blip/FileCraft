@@ -320,8 +320,32 @@ for (const nome of ['Sfoglia →', 'Una pagina per volta', 'Continuo ↓']) {
 await page.click('#btn-intera')
 assert.equal(await page.isVisible('#testata'), false)
 await page.click('#btn-esci-intera')
-await page.click('#btn-opzioni'); await page.click('text=Notte'); await page.screenshot({ path: `${U}/notte.png` }); await page.click('dialog form button')
+// Stili: ognuno si sceglie dalle impostazioni, resta memorizzato e cambia inizio e lettura
+scrivi('stile.md', "## Il lago d'inverno\n\nAl mattino l'acqua è ferma e le montagne sembrano più vicine.\n")
+for (const [chiave, nome] of [['lago', 'Lago'], ['carta', 'Carta e inchiostro'], ['bosco', 'Bosco di notte'], ['bottega', 'Bottega'], ['essenziale', 'Essenziale'], ['classico', 'Classico']]) {
+  if (await page.locator('#btn-chiudi').isVisible()) await page.click('#btn-chiudi')
+  await page.click('#btn-opzioni'); await page.getByRole('button', { name: nome, exact: true }).click()
+  assert.equal(await page.getByRole('button', { name: 'Salvia' }).count(), chiave === 'classico' ? 1 : 0)
+  await page.click('dialog form button')
+  assert.equal(await page.getAttribute('html', 'data-stile'), chiave)
+  await page.screenshot({ path: `${U}/stile-${chiave}-casa.png` })
+  const [scelta] = await Promise.all([page.waitForEvent('filechooser'), page.click('.tessera[data-tipo="testo"]')])
+  await scelta.setFiles(`${U}/stile.md`)
+  await page.waitForTimeout(700)
+  await page.screenshot({ path: `${U}/stile-${chiave}-lettura.png` })
+  const fuori = await page.evaluate(() => [...document.querySelectorAll('#testata button:not([hidden]), #piede button')].filter(b => b.offsetParent && b.getBoundingClientRect().right > innerWidth + 1).map(b => b.id))
+  assert.deepEqual(fuori, [], chiave)
+}
+assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('scelte')).stile), 'classico')
+await apri('prova.pdf')
 await page.click('#btn-ascolta'); await page.waitForTimeout(500); await page.click('#voce-stop')
+
+// Recenti: sigla del formato, nome e giorno
+await page.evaluate(() => localStorage.setItem('recenti', JSON.stringify([{ uri: 'content://a', nome: 'Scheda allenamento.pdf', quando: Date.now() }, { uri: 'content://b', nome: 'Preventivo.docx' }])))
+await page.evaluate(() => localStorage.setItem('scelte', JSON.stringify({ stile: 'bottega' })))
+await page.reload(); await page.waitForSelector('.recente')
+assert.deepEqual(await page.locator('.recente .sigla').allTextContents(), ['PDF', 'DOCX'])
+await page.screenshot({ path: `${U}/recenti.png` })
 
 console.log('Errori in console:', errori)
 await browser.close()
