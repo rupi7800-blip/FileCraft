@@ -108,3 +108,5 @@ body.libro[data-tono="notte"]::after { background:#f0d2a0; }
 body.libro[data-tono="notte"] { --fondo:#14110d; --carta:#f6eeda; --bordo:#2c261d; }
 body.libro[data-tono="notte"] .foglio > * { filter:invert(.87) hue-rotate(180deg) sepia(.35) brightness(.9); }
 body.libro[data-tono="notte"] .foglio > .immagine, body.libro[data-tono="notte"] .foglio img { filter:sepia(.3) brightness(.6); }
+dialog details summary { padding:8px 0; cursor:pointer; }
+dialog .elenco button.attivo { background:var(--accento); }

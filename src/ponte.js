@@ -66,12 +66,23 @@ export const apriCartella = uri => FC.apriCartella({ uri })
 export const elencoCartella = (uri, albero) => FC.elencoCartella({ uri, albero })
 export const scegliCartella = uri => FC.scegliCartella({ uri })
 
-export function parla(testo, velocita) {
-  if (nativo) return FC.parla({ testo, velocita })
+const vociNavigatore = () => window.speechSynthesis?.getVoices() ?? []
+
+/** Voci installate: { id, lingua, rete }. */
+export async function voci() {
+  if (nativo) return (await FC.voci()).voci
+  return vociNavigatore().map(v => ({ id: v.voiceURI, lingua: v.lang, rete: !v.localService }))
+}
+export const impostazioniVoce = () => FC.impostazioniVoce()
+
+export function parla(testo, velocita, voce) {
+  if (nativo) return FC.parla({ testo, velocita, voce })
   return new Promise((risolvi, rifiuta) => {
     if (!window.speechSynthesis) return rifiuta(new Error('Voce non disponibile'))
     const u = new SpeechSynthesisUtterance(testo)
     u.lang = 'it-IT'
+    const scelta = vociNavigatore().find(v => v.voiceURI === voce)
+    if (scelta) Object.assign(u, { voice: scelta, lang: scelta.lang })
     u.rate = velocita
     u.onend = () => risolvi({ interrotto: false })
     u.onerror = () => risolvi({ interrotto: true })

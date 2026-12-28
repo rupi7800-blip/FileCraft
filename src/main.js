@@ -20,7 +20,7 @@ const memoria = {
   },
   scrivi: (chiave, valore) => localStorage.setItem(chiave, JSON.stringify(valore))
 }
-const scelte = { tema: 'salvia', scorrimento: 'verticale', ...memoria.leggi('scelte', {}) }
+const scelte = { tema: 'salvia', scorrimento: 'verticale', voce: '', ...memoria.leggi('scelte', {}) }
 
 let file = null // { uri, nome, tipo, dati }
 let vista = null
@@ -135,6 +135,7 @@ function mostraOpzioni() {
     zoom.prepend(intero)
     contenuto.push(crea('p', '', `Grandezza: ${Math.round(scala * 100)}%`), percentuali, zoom)
   }
+  contenuto.push(crea('p', '', 'Lettura vocale'), bottone('🗣 Scegli la voce', mostraVoci))
   riquadro('Aspetto e scorrimento', ...contenuto)
 }
 
@@ -561,7 +562,7 @@ async function leggi() {
     const s = lettura.segmenti[lettura.i]
     segnaLettura(s.elemento)
     if (!s.elemento.classList.contains('pagina')) s.elemento.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-    const r = await ponte.parla(s.testo, Number($('voce-velocita').value))
+    const r = await ponte.parla(s.testo, Number($('voce-velocita').value), scelte.voce)
     if (turno !== lettura.turno || r.interrotto) return
     lettura.i++
   }
@@ -582,13 +583,72 @@ function fermaVoce() {
   $('voce').hidden = true
 }
 
-$('voce-stop').onclick = fermaVoce
-$('voce-pausa').onclick = () => {
-  if (lettura.pausa) return leggi().catch(errore)
+// ---------- Scelta della voce ----------
+
+function nomeLingua(codice) {
+  try {
+    const nome = new Intl.DisplayNames(['it'], { type: 'language' }).of(codice)
+    return nome.charAt(0).toUpperCase() + nome.slice(1)
+  } catch {
+    return codice
+  }
+}
+
+async function mostraVoci() {
+  const inCorso = !$('voce').hidden && !lettura.pausa
+  if (inCorso) pausa()
+  const tutte = await ponte.voci()
+  const italiana = v => v.lingua.toLowerCase().startsWith('it')
+  const ordinate = tutte.sort((a, b) => italiana(b) - italiana(a) || a.lingua.localeCompare(b.lingua) || a.rete - b.rete || a.id.localeCompare(b.id))
+  const conta = {}
+  const voceElenco = v => {
+    const lingua = nomeLingua(v.lingua)
+    const nome = `${lingua} · voce ${(conta[lingua] = (conta[lingua] ?? 0) + 1)}${v.rete ? ' (serve la rete)' : ''}`
+    return { ...v, nome }
+  }
+  const elencate = [{ id: '', lingua: 'it', nome: 'Voce italiana del telefono' }, ...ordinate.map(voceElenco)]
+  const lista = voci => {
+    const ul = crea('ul', 'elenco')
+    for (const v of voci) {
+      const li = crea('li')
+      li.append(bottone(v.nome, async b => {
+        scelte.voce = v.id
+        memoria.scrivi('scelte', scelte)
+        b.closest('#riquadro-corpo').querySelectorAll('button.attivo').forEach(x => x.classList.remove('attivo'))
+        b.classList.add('attivo')
+        // Prova immediata, così si sente com'è.
+        fermaVoce()
+        await ponte.zitto()
+        await ponte.parla(italiana(v) ? 'Ciao, leggerò io i tuoi documenti.' : v.nome, Number($('voce-velocita').value), v.id)
+      }, scelte.voce === v.id ? 'attivo' : ''))
+      ul.append(li)
+    }
+    return ul
+  }
+  const altre = elencate.filter(v => !italiana(v))
+  const contenuto = [lista(elencate.filter(italiana))]
+  if (altre.length) {
+    const d = crea('details')
+    d.append(crea('summary', '', `Altre lingue (${altre.length})`), lista(altre))
+    d.open = altre.some(v => v.id === scelte.voce)
+    contenuto.push(d)
+  }
+  if (ponte.nativo) contenuto.push(bottone('Installa altre voci nel telefono', ponte.impostazioniVoce))
+  riquadro('Voce di lettura', ...contenuto)
+}
+
+function pausa() {
   lettura.pausa = true
   lettura.turno++
   ponte.zitto()
   $('voce-pausa').textContent = '▶'
+}
+
+$('voce-scelta').onclick = () => mostraVoci().catch(errore)
+$('voce-stop').onclick = fermaVoce
+$('voce-pausa').onclick = () => {
+  if (lettura.pausa) return leggi().catch(errore)
+  pausa()
 }
 const salta = verso => {
   lettura.i = Math.max(0, lettura.i + verso)

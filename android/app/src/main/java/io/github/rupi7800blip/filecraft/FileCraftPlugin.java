@@ -15,6 +15,7 @@ import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 import android.util.Base64;
 import android.view.Window;
 import android.view.WindowManager;
@@ -35,6 +36,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -46,6 +49,7 @@ public class FileCraftPlugin extends Plugin {
 
     private TextToSpeech voce;
     private boolean vocePronta = false;
+    private final List<Object[]> inFila = new ArrayList<>();
     private PluginCall inLettura;
     private String idLettura;
     private Uri daAprire;
@@ -393,30 +397,82 @@ public class FileCraftPlugin extends Plugin {
 
     // ---------- Lettura vocale ----------
 
+    // Il motore vocale si accende alla prima richiesta; chi arriva nel frattempo aspetta in fila.
+    private void conVoce(PluginCall call, Runnable azione) {
+        getActivity().runOnUiThread(() -> {
+            if (vocePronta) {
+                azione.run();
+                return;
+            }
+            inFila.add(new Object[]{call, azione});
+            if (voce != null) return;
+            voce = new TextToSpeech(getContext(), stato -> getActivity().runOnUiThread(() -> {
+                vocePronta = stato == TextToSpeech.SUCCESS;
+                List<Object[]> attese = new ArrayList<>(inFila);
+                inFila.clear();
+                if (!vocePronta) {
+                    voce.shutdown();
+                    voce = null;
+                }
+                for (Object[] a : attese) {
+                    if (vocePronta) ((Runnable) a[1]).run();
+                    else ((PluginCall) a[0]).reject("Sul telefono non è disponibile la sintesi vocale");
+                }
+            }));
+        });
+    }
+
     @PluginMethod
     public void parla(PluginCall call) {
-        getActivity().runOnUiThread(() -> {
-            if (voce == null) {
-                voce = new TextToSpeech(getContext(), stato -> {
-                    vocePronta = stato == TextToSpeech.SUCCESS;
-                    if (vocePronta) pronuncia(call);
-                    else {
-                        voce.shutdown();
-                        voce = null;
-                        call.reject("Sul telefono non è disponibile la sintesi vocale");
-                    }
-                });
-            } else if (vocePronta) {
-                pronuncia(call);
-            } else {
-                call.reject("La voce si sta ancora preparando, riprova");
+        conVoce(call, () -> pronuncia(call));
+    }
+
+    /** Voci installate sul telefono. */
+    @PluginMethod
+    public void voci(PluginCall call) {
+        conVoce(call, () -> {
+            JSArray elenco = new JSArray();
+            try {
+                for (Voice v : voce.getVoices()) {
+                    if (v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) continue;
+                    elenco.put(new JSObject()
+                            .put("id", v.getName())
+                            .put("lingua", v.getLocale().toLanguageTag())
+                            .put("rete", v.isNetworkConnectionRequired()));
+                }
+            } catch (Exception e) {
+                // alcuni motori vocali non sanno elencare le voci: resta quella di sistema
             }
+            call.resolve(new JSObject().put("voci", elenco));
         });
+    }
+
+    private void usaVoce(String id) {
+        if (id != null && !id.isEmpty()) {
+            try {
+                for (Voice v : voce.getVoices()) {
+                    if (v.getName().equals(id) && voce.setVoice(v) == TextToSpeech.SUCCESS) return;
+                }
+            } catch (Exception e) {
+                // voce non più disponibile
+            }
+        }
+        voce.setLanguage(Locale.ITALY);
+    }
+
+    @PluginMethod
+    public void impostazioniVoce(PluginCall call) {
+        try {
+            getActivity().startActivity(new Intent("com.android.settings.TTS_SETTINGS"));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Apri le impostazioni del telefono e cerca «Sintesi vocale»");
+        }
     }
 
     private void pronuncia(PluginCall call) {
         chiudiLettura(true);
-        voce.setLanguage(Locale.ITALY);
+        usaVoce(call.getString("voce"));
         voce.setSpeechRate(call.getFloat("velocita", 1f));
         voce.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String id) { }

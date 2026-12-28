@@ -254,6 +254,26 @@ assert.equal(await page.textContent('#zoom-valore'), '100%')
 assert.equal(await page.isVisible('#testata'), true)
 assert.equal(await page.locator('.foglio').first().locator('canvas').count(), 1)
 
+// Scelta della voce (voci finte: il navigatore di prova non ne ha)
+await page.evaluate(() => {
+  window.dette = []
+  const finte = [{ voiceURI: 'en-1', lang: 'en-US', localService: true }, { voiceURI: 'it-2', lang: 'it-IT', localService: false }, { voiceURI: 'it-1', lang: 'it-IT', localService: true }]
+  speechSynthesis.getVoices = () => finte
+  window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t } }
+  speechSynthesis.speak = u => (window.dette.push(u.voice?.voiceURI ?? ''), setTimeout(() => u.onend?.(), 20))
+  speechSynthesis.cancel = () => {}
+})
+await apri('prova.pdf')
+await page.click('#btn-opzioni'); await page.getByRole('button', { name: '🗣 Scegli la voce' }).click()
+assert.deepEqual(await page.locator('#riquadro-corpo > ul button').allTextContents(), ['Voce italiana del telefono', 'Italiano (Italia) · voce 1', 'Italiano (Italia) · voce 2 (serve la rete)'])
+await page.getByRole('button', { name: 'Italiano (Italia) · voce 1' }).click()
+await page.screenshot({ path: `${U}/voci.png` })
+await page.click('dialog form button')
+await page.evaluate(() => (window.dette = []))
+await page.click('#btn-ascolta'); await page.waitForTimeout(300)
+assert.equal(await page.evaluate(() => window.dette[0]), 'it-1')
+assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('scelte')).voce), 'it-1')
+
 // Testo lungo: si avanza a schermate dentro la stessa pagina
 scrivi('lungo.txt', Array.from({ length: 100 }, (_, i) => `Riga ${i}`).join('\n'))
 await apri('lungo.txt')
