@@ -201,13 +201,26 @@ public class FileCraftPlugin extends Plugin {
             temporaneo(id).delete();
             throw new IOException("Non riesco a leggere il file da sostituire", e);
         }
+        File da = temporaneo(id);
+        OutputStream out;
         try {
-            scrivi(id, uri);
+            out = getContext().getContentResolver().openOutputStream(uri, "wt");
+            if (out == null) throw new IOException("file non disponibile");
+        } catch (Exception e) {
+            // Sola lettura: l'originale non è stato toccato, la riserva non serve.
+            riserva.delete();
+            da.delete();
+            throw new IOException("Il file è di sola lettura", e);
+        }
+        try (InputStream in = new FileInputStream(da); OutputStream uscita = out) {
+            travasa(in, uscita);
         } catch (Exception e) {
             // Se anche il ripristino fallisce, la copia di riserva resta nella memoria dell'app.
             copiaSu(riserva, uri);
             riserva.delete();
             throw new IOException("Scrittura non riuscita, originale ripristinato", e);
+        } finally {
+            da.delete();
         }
         riserva.delete();
     }
@@ -365,6 +378,7 @@ public class FileCraftPlugin extends Plugin {
                     vocePronta = stato == TextToSpeech.SUCCESS;
                     if (vocePronta) pronuncia(call);
                     else {
+                        voce.shutdown();
                         voce = null;
                         call.reject("Sul telefono non è disponibile la sintesi vocale");
                     }

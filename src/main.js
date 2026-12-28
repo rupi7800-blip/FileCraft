@@ -559,6 +559,7 @@ async function modificaPdf() {
     file.dati = nuovi
     sporco = true
     await disegna()
+    return true
   })
   modifica.applica = applica
   const strumento = (nome, testo) => bottone(testo, b => {
@@ -573,8 +574,12 @@ async function modificaPdf() {
   barraStrumenti(
     e, t,
     bottone('↻ Ruota', () => applica(() => op.ruota(file.dati, corrente))),
-    bottone('↑ Sposta prima', () => corrente > 0 && applica(() => op.sposta(file.dati, corrente, -1)).then(() => vaiA(corrente - 1, false))),
-    bottone('↓ Sposta dopo', () => corrente < vista.pagine.length - 1 && applica(() => op.sposta(file.dati, corrente, 1)).then(() => vaiA(corrente + 1, false))),
+    bottone('↑ Sposta prima', async () => {
+      if (corrente > 0 && await applica(() => op.sposta(file.dati, corrente, -1))) vaiA(corrente - 1, false)
+    }),
+    bottone('↓ Sposta dopo', async () => {
+      if (corrente < vista.pagine.length - 1 && await applica(() => op.sposta(file.dati, corrente, 1))) vaiA(corrente + 1, false)
+    }),
     bottone('🗑 Togli pagina', async () => {
       if (vista.pagine.length === 1) return avvisa('È l’unica pagina')
       if (confirm(`Tolgo la pagina ${corrente + 1}?`)) await applica(() => op.elimina(file.dati, corrente))
@@ -583,12 +588,13 @@ async function modificaPdf() {
       const altro = await ponte.apri()
       if (altro) await applica(() => op.unisci(file.dati, altro.dati))
     }),
-    bottone('↶ Annulla', async () => {
+    bottone('↶ Annulla', () => esclusiva(async () => {
       if (!annulla.length) return
       file.dati = annulla.pop()
-      sporco = annulla.length > 0
+      // Lo storico è limitato: conta il confronto con il file di partenza.
+      sporco = file.dati !== file.originale
       await disegna()
-    }),
+    })),
     ...pulsantiSalva(() => file.dati)
   )
 }
