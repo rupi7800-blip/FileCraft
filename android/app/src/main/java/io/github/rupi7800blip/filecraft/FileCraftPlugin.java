@@ -212,7 +212,7 @@ public class FileCraftPlugin extends Plugin {
             da.delete();
             throw new IOException("Il file è di sola lettura", e);
         }
-        try (InputStream in = new FileInputStream(da); OutputStream uscita = out) {
+        try (OutputStream uscita = out; InputStream in = new FileInputStream(da)) {
             travasa(in, uscita);
         } catch (Exception e) {
             // Se anche il ripristino fallisce, la copia di riserva resta nella memoria dell'app.
