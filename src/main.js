@@ -171,7 +171,7 @@ async function ridimensiona(nuova) {
   try {
     await disegna()
   } catch (e) {
-    scala = prima
+    if (file === mio) scala = prima
     throw e
   }
   if (file !== mio || !vista) return
@@ -530,7 +530,7 @@ pagine.addEventListener('pointerup', ev => {
 let timerMisura
 addEventListener('resize', () => {
   clearTimeout(timerMisura)
-  timerMisura = setTimeout(() => modo && vista && esclusiva(adattaModo).catch(errore), 300)
+  timerMisura = setTimeout(() => modo && vista && quandoLibero(() => modo && vista && adattaModo()).catch(errore), 300)
 })
 setInterval(aggiornaTono, 60_000)
 

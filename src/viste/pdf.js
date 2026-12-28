@@ -33,7 +33,11 @@ export async function vistaPdf(dati, { larghezza, scala, chiediPassword }) {
     const s = stato[i]
     if (!s.disegnata) {
       s.disegnata = true
-      s.fatto = traccia(i, (s.turno = (s.turno ?? 0) + 1))
+      // Se il disegno fallisce, si potrà ritentare.
+      s.fatto = traccia(i, (s.turno = (s.turno ?? 0) + 1)).catch(e => {
+        s.disegnata = false
+        throw e
+      })
     }
     return s.fatto
   }
