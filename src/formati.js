@@ -29,9 +29,9 @@ export function tipoDi(nome, mime = '') {
 /** Tipi proposti dai tasselli della schermata iniziale. */
 export const gruppi = {
   pdf: [mimi.pdf],
-  word: [mimi.docx, 'application/msword', 'application/vnd.oasis.opendocument.text'],
+  word: [mimi.docx, 'application/vnd.oasis.opendocument.text'],
   excel: [mimi.xlsx, mimi.xlsm, 'application/vnd.ms-excel', 'text/csv', 'text/comma-separated-values', 'application/vnd.oasis.opendocument.spreadsheet'],
-  slide: [mimi.pptx, 'application/vnd.ms-powerpoint', 'application/vnd.oasis.opendocument.presentation'],
+  slide: [mimi.pptx, 'application/vnd.oasis.opendocument.presentation'],
   testo: ['text/*', 'application/json', 'application/xml', 'application/x-subrip'],
   epub: ['application/epub+zip']
 }
