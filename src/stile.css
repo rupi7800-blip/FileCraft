@@ -115,7 +115,7 @@ body.lettura #pagine > .foglio.corrente, body.libro #pagine > .foglio.corrente, 
 body.lettura .foglio > *, body.libro .foglio > * { margin:auto; flex:0 0 auto; }
 body.lettura .foglio > .testo-doc, body.libro .foglio > .testo-doc, body.lettura .foglio > .word, body.libro .foglio > .word { margin-inline:0; align-self:stretch; }
 .volante { position:absolute; inset:0; padding:10px; background:var(--fondo); transform-origin:left center; backface-visibility:hidden; pointer-events:none; z-index:3; box-shadow:6px 0 18px rgba(0,0,0,.25); }
-#btn-esci-intera.nascosto { opacity:0; pointer-events:none; }
+#btn-esci-intera.nascosto, #btn-segno-intera.nascosto { opacity:0; pointer-events:none; }
 
 /* Carta calda di giorno, più spenta la sera, scura di notte. */
 body.libro { --fondo:#e9dfc8; --carta:#f6eeda; --testo:#3d3326; --bordo:#d8cbac; --tenue:#7d6f58; --accento:#8a6f4a; }
@@ -207,3 +207,10 @@ dialog .elenco button.attivo { background:var(--accento); }
 [data-stile="essenziale"] .testo-doc :is(h1, h2) { font-weight:800; letter-spacing:-.5px; }
 [data-stile="essenziale"] #piede { background:#f4f5f7; border:0; margin:6px 12px 12px; border-radius:30px; }
 [data-stile="essenziale"] .princ { background:#14161a; color:#fff; border-radius:999px; }
+
+/* ---------- Segnalibri ---------- */
+#testata button.icona { min-width:40px; }
+.segnato svg path { fill:var(--accento); stroke:var(--accento); }
+#btn-segno-intera { position:fixed; top:8px; right:60px; opacity:.55; z-index:5; border-radius:50%; width:44px; padding:8px 0; display:flex; justify-content:center; }
+dialog .segno { display:flex; gap:8px; margin-bottom:8px; }
+dialog .segno button:first-child { flex:1; text-align:left; }

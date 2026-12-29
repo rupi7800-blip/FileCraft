@@ -3,6 +3,7 @@ import * as ponte from './ponte.js'
 import { crea, decodifica, eUtf8 } from './comune.js'
 import { tipoDi, estensione, mimeDi, gruppi } from './formati.js'
 import { STILI, saluto } from './stili.js'
+import * as segnalibri from './segnalibri.js'
 import { apriTesti } from './office.js'
 import { salvaCelle } from './celle.js'
 import { tonoDi, volta } from './libro.js'
@@ -33,6 +34,7 @@ let annulla = []
 let strumentoPdf = null
 let cellaScelta = null
 let occupato = false
+let segnando = false // vero solo quando il documento è aperto e al suo posto
 let modo = null // null, 'lettura' o 'libro'
 let scalaPrima = 1
 let daRipristinare = false // uscita da lettura/libro con la grandezza non ancora rimessa
@@ -231,6 +233,8 @@ function aggiornaPosizione() {
   $('btn-avanti-pagina').disabled = corrente === n - 1
   Array.from(pagine.children).forEach((f, i) => f.classList.toggle('corrente', i === corrente))
   aggiornaBarra()
+  aggiornaSegno()
+  ricordaPunto()
 }
 
 function vaiA(i, dolce = true) {
@@ -301,6 +305,92 @@ async function disegna() {
   if (strumentoPdf) preparaDisegno()
 }
 
+// ---------- Segnalibri ----------
+
+const scorrimentoContinuo = () => !modo && scelte.scorrimento === 'verticale'
+
+/** Dove si è arrivati: pagina e parte di pagina già passata (vale anche per testi lunghi in una pagina sola). */
+function posizione() {
+  const f = pagine.children[corrente]
+  if (!f || pagine.hidden) return null
+  const d = scorrimentoContinuo()
+    ? (pagine.scrollTop - (f.offsetTop - pagine.children[0].offsetTop)) / f.offsetHeight
+    : f.scrollTop / f.scrollHeight
+  return Number.isFinite(d) ? { p: corrente, d: Math.round(d * 1000) / 1000 } : null
+}
+
+function vaiAPosizione({ p, d }) {
+  vaiA(p, false)
+  const f = pagine.children[corrente]
+  if (!f) return
+  if (scorrimentoContinuo()) pagine.scrollTop = f.offsetTop - pagine.children[0].offsetTop + d * f.offsetHeight
+  else f.scrollTop = d * f.scrollHeight
+}
+
+function salvaPunto() {
+  clearTimeout(timerPunto)
+  if (!segnando || !file || !vista) return
+  const p = posizione()
+  if (p) segnalibri.scrivi(segnalibri.chiaveDi(file), { ultima: p })
+}
+
+let timerPunto
+function ricordaPunto() {
+  if (!segnando) return
+  clearTimeout(timerPunto)
+  timerPunto = setTimeout(salvaPunto, 400)
+}
+// Cattura anche lo scorrimento dentro la singola pagina.
+pagine.addEventListener('scroll', ricordaPunto, { passive: true, capture: true })
+document.addEventListener('visibilitychange', () => document.hidden && salvaPunto())
+
+const segniDelFile = () => (file ? segnalibri.leggi(segnalibri.chiaveDi(file)).segni : [])
+
+function aggiornaSegno() {
+  const qui = segniDelFile().some(s => s.p === corrente)
+  for (const id of ['btn-segno', 'btn-segno-intera']) $(id).classList.toggle('segnato', qui)
+}
+
+/** Mette il segnalibro sulla pagina che si sta guardando, o lo toglie se c'è già. */
+function alternaSegno() {
+  const qui = posizione()
+  if (!qui) return
+  const segni = segniDelFile()
+  const altri = segni.filter(s => s.p !== qui.p)
+  const tolto = altri.length < segni.length
+  segnalibri.scrivi(segnalibri.chiaveDi(file), { segni: tolto ? altri : [...altri, qui].sort((a, b) => a.p - b.p) })
+  aggiornaSegno()
+  avvisa(tolto ? 'Segnalibro tolto' : `Segnalibro a pagina ${qui.p + 1}`)
+}
+
+function mostraSegni() {
+  if (!vista || pagine.hidden) return avvisa('Prima chiudi la modifica con "Fine"')
+  const segni = segniDelFile()
+  const contenuto = [bottone(segni.some(s => s.p === corrente) ? `Togli il segnalibro da pagina ${corrente + 1}` : `Segna pagina ${corrente + 1}`, () => {
+    alternaSegno()
+    mostraSegni()
+  }, 'attivo')]
+  for (const segno of segni) {
+    const riga = crea('div', 'segno')
+    const parte = segno.d > 0.05 ? ` · al ${Math.round(segno.d * 100)}% della pagina` : ''
+    riga.append(
+      bottone(`Vai a pagina ${segno.p + 1}${parte}`, () => {
+        $('riquadro').close()
+        vaiAPosizione(segno)
+      }),
+      bottone('✕', () => {
+        segnalibri.scrivi(segnalibri.chiaveDi(file), { segni: segniDelFile().filter(s => s.p !== segno.p) })
+        aggiornaSegno()
+        mostraSegni()
+      })
+    )
+    riga.lastChild.setAttribute('aria-label', `Togli il segnalibro di pagina ${segno.p + 1}`)
+    contenuto.push(riga)
+  }
+  contenuto.push(crea('p', 'formati', 'L’ultimo punto letto viene ricordato da solo: riaprendo il file riparti da lì.'))
+  riquadro('Segnalibri', ...contenuto)
+}
+
 // ---------- Apertura e chiusura ----------
 
 async function mostra(nuovo) {
@@ -321,6 +411,7 @@ async function mostra(nuovo) {
   $('piede').hidden = false
   $('btn-chiudi').hidden = false
   $('btn-modo').hidden = false
+  $('btn-segno').hidden = false
   $('btn-intera').hidden = false
   $('btn-cartella').hidden = !(ponte.nativo && file.uri)
   $('titolo').textContent = file.nome
@@ -328,9 +419,18 @@ async function mostra(nuovo) {
   $('posizione').textContent = 'Apro…'
   pagine.replaceChildren()
   try {
+    const mio = file
     await disegna()
+    if (file !== mio) return
     pagine.scrollTo(0, 0)
     ricorda(file)
+    const { ultima } = segnalibri.leggi(segnalibri.chiaveDi(file))
+    if (ultima && (ultima.p > 0 || ultima.d > 0.02)) {
+      vaiAPosizione(ultima)
+      avvisa(`Riprendo da pagina ${corrente + 1}`)
+    }
+    aggiornaSegno()
+    segnando = true
   } catch (e) {
     chiudi(true)
     errore(new Error(`Non riesco a leggere ${nuovo.nome}: ${e.message}`))
@@ -341,6 +441,8 @@ async function mostra(nuovo) {
 function chiudi(forza = false) {
   const daSalvare = sporco || vista?.modifiche instanceof Map && vista.modifiche.size > 0
   if (!forza && daSalvare && !confirm('Ci sono modifiche non salvate. Chiudere lo stesso?')) return false
+  salvaPunto()
+  segnando = false
   fermaVoce()
   esciModo(false)
   intera(false)
@@ -352,7 +454,7 @@ function chiudi(forza = false) {
   $('casa').hidden = false
   document.body.classList.add('in-casa')
   aggiornaBarreSistema()
-  for (const id of ['lettore', 'piede', 'btn-chiudi', 'btn-modo', 'btn-intera', 'btn-cartella']) $(id).hidden = true
+  for (const id of ['lettore', 'piede', 'btn-chiudi', 'btn-segno', 'btn-segno-intera', 'btn-modo', 'btn-intera', 'btn-cartella']) $(id).hidden = true
   $('titolo').textContent = 'FileCraft'
   mostraRecenti()
   return true
@@ -421,6 +523,7 @@ function intera(attiva) {
   if (document.body.classList.contains('intera') === attiva) return
   document.body.classList.toggle('intera', attiva)
   $('btn-esci-intera').hidden = !attiva
+  $('btn-segno-intera').hidden = !attiva
   ponte.paginaIntera(attiva)
 }
 
@@ -457,9 +560,10 @@ function aggiornaTono() {
 
 let timerUscita
 function mostraUscita() {
-  $('btn-esci-intera').classList.remove('nascosto')
+  const comandi = [$('btn-esci-intera'), $('btn-segno-intera')]
+  comandi.forEach(b => b.classList.remove('nascosto'))
   clearTimeout(timerUscita)
-  if (modo) timerUscita = setTimeout(() => $('btn-esci-intera').classList.add('nascosto'), 3000)
+  if (modo) timerUscita = setTimeout(() => comandi.forEach(b => b.classList.add('nascosto')), 3000)
 }
 
 async function entraModo(nome) {
@@ -504,7 +608,7 @@ async function esciModo(ridisegna = true) {
   modo = null
   document.body.classList.remove('lettura', 'libro')
   clearTimeout(timerUscita)
-  $('btn-esci-intera').classList.remove('nascosto')
+  for (const id of ['btn-esci-intera', 'btn-segno-intera']) $(id).classList.remove('nascosto')
   intera(false)
   applicaScelte()
   daRipristinare = ridisegna
@@ -728,6 +832,7 @@ const salva = (prepara, copia) => esclusiva(() => salvaOra(prepara, copia))
 async function salvaOra(prepara, copia) {
   const dati = await prepara()
   if (!dati) return
+  const primaDiSalvare = segnalibri.chiaveDi(file)
   if (copia) {
     const nome = file.nome.replace(/(\.[^.]+)?$/, ' (modificato)$1')
     const uri = await ponte.salvaCome(nome, mimeDi(file.nome), dati)
@@ -743,6 +848,7 @@ async function salvaOra(prepara, copia) {
     await ponte.salva(file.uri, dati)
   }
   file.dati = dati
+  segnalibri.trasloca(primaDiSalvare, segnalibri.chiaveDi(file))
   sporco = false
   annulla = []
   avvisa(copia ? 'Copia salvata' : 'Salvato')
@@ -989,6 +1095,8 @@ $('btn-cartella').onclick = () => mostraCartella(file.uri).catch(errore)
 $('btn-intera').onclick = () => intera(true)
 $('btn-esci-intera').onclick = () => (modo ? esciModo().catch(errore) : intera(false))
 $('btn-modo').onclick = mostraModi
+$('btn-segno').onclick = mostraSegni
+$('btn-segno-intera').onclick = alternaSegno
 $('zoom-barra').oninput = () => ($('zoom-valore').textContent = `${$('zoom-barra').value}%`)
 $('zoom-barra').onchange = () => ingrandisci($('zoom-barra').value / 100).catch(errore).finally(aggiornaBarra)
 $('zoom-meno').onclick = () => ingrandisci(scala - 0.1).catch(errore)

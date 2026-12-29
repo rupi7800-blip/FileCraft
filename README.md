@@ -13,7 +13,7 @@ App Android per leggere, ascoltare e correggere documenti. Autore: rupi7800-blip
 
 I vecchi `.doc` e `.ppt` vanno prima salvati nel formato nuovo.
 
-In più: cartella del file, pagina intera, tre modi di scorrimento, sei stili grafici (il classico con quattro colori), grandezza (barra, percentuali, «Adatta a pagina»), modalità Lettura e Libro (con luce automatica) e scelta della voce.
+In più: segnalibri e ripresa dall’ultimo punto letto, cartella del file, pagina intera, tre modi di scorrimento, sei stili grafici (il classico con quattro colori), grandezza (barra, percentuali, «Adatta a pagina»), modalità Lettura e Libro (con luce automatica) e scelta della voce.
 
 ## Costruire il file installabile
 

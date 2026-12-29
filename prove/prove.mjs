@@ -51,8 +51,10 @@ page.on('dialog', d => d.accept(d.type() === 'prompt' ? 'Nota: città' : undefin
 await page.goto('http://localhost:4180/')
 await page.screenshot({ path: `${U}/casa.png` })
 
-async function apri(nome) {
+// Ogni prova parte da pagina 1, salvo quelle sui segnalibri che chiedono di ricordare.
+async function apri(nome, ricordando = false) {
   if (await page.locator('#btn-chiudi').isVisible()) await page.click('#btn-chiudi')
+  if (!ricordando) await page.evaluate(() => localStorage.removeItem('segnalibri'))
   const [scelta] = await Promise.all([page.waitForEvent('filechooser'), page.click('#btn-apri')])
   await scelta.setFiles(`${U}/${nome}`)
   await page.waitForFunction(() => /\d+ \/ \d+/.test(document.querySelector('#posizione').textContent))
@@ -339,6 +341,50 @@ for (const [chiave, nome] of [['lago', 'Lago'], ['carta', 'Carta e inchiostro'],
 assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('scelte')).stile), 'classico')
 await apri('prova.pdf')
 await page.click('#btn-ascolta'); await page.waitForTimeout(500); await page.click('#voce-stop')
+
+// Segnalibri: ripresa automatica, segni a mano, lettura e libro
+scrivi('segni.pdf', await (async () => { const d = await PDFDocument.create(); for (let i = 1; i <= 8; i++) d.addPage([420, 595]).drawText(`Foglio ${i}`, { x: 40, y: 540 }); return d.save() })())
+const posto = async () => (await page.textContent('#posizione')).trim()
+await apri('segni.pdf', true)
+assert.equal(await posto(), '1 / 8')
+for (let i = 0; i < 4; i++) { await page.click('#btn-avanti-pagina'); await page.waitForTimeout(500) }
+await page.waitForTimeout(600)
+await apri('prova.pdf', true)
+await apri('segni.pdf', true)
+assert.equal(await posto(), '5 / 8', 'ripresa automatica')
+assert.match(await page.textContent('#avviso'), /Riprendo da pagina 5/)
+await page.click('#btn-segno'); await page.getByRole('button', { name: 'Segna pagina 5' }).click()
+await page.screenshot({ path: `${U}/segnalibri.png` })
+await page.click('dialog form button')
+assert.equal(await page.locator('#btn-segno.segnato').count(), 1)
+await page.click('#btn-indietro-pagina'); await page.waitForTimeout(700)
+assert.equal(await page.locator('#btn-segno.segnato').count(), 0)
+await page.click('#btn-segno'); await page.getByRole('button', { name: /Vai a pagina 5/ }).click(); await page.waitForTimeout(500)
+assert.equal(await posto(), '5 / 8')
+await page.click('#btn-modo'); await page.getByRole('button', { name: '📖 Libro' }).click(); await page.waitForTimeout(900)
+assert.equal(await posto(), '5 / 8')
+await page.mouse.click(370, 400); await page.waitForTimeout(900)
+await page.click('#btn-segno-intera', { force: true })
+await page.waitForTimeout(600)
+await page.evaluate(() => window.fcIndietro()); await page.waitForTimeout(900)
+assert.equal(await posto(), '6 / 8')
+await page.click('#btn-segno')
+assert.equal(await page.locator('dialog .segno').count(), 2)
+await page.getByRole('button', { name: 'Togli il segnalibro di pagina 5' }).click()
+assert.equal(await page.locator('dialog .segno').count(), 1)
+await page.click('dialog form button')
+// Testo lungo in una sola pagina: si riprende dal punto esatto
+scrivi('lungo2.txt', Array.from({ length: 100 }, (_, i) => `Riga ${i}`).join('\n'))
+await apri('lungo2.txt', true)
+await page.evaluate(() => (document.querySelector('#pagine').scrollTop = 1500)); await page.waitForTimeout(800)
+await apri('prova.pdf', true)
+await apri('lungo2.txt', true)
+const giu = await page.evaluate(() => document.querySelector('#pagine').scrollTop)
+assert.ok(Math.abs(giu - 1500) < 20, `ripreso a ${giu}`)
+// I segni restano anche dopo aver ricaricato l'app
+await page.reload(); await page.waitForSelector('#btn-apri')
+await apri('segni.pdf', true)
+assert.equal(await posto(), '6 / 8')
 
 // Recenti: sigla del formato, nome e giorno
 await page.evaluate(() => localStorage.setItem('recenti', JSON.stringify([{ uri: 'content://a', nome: 'Scheda allenamento.pdf', quando: Date.now() }, { uri: 'content://b', nome: 'Preventivo.docx' }])))
