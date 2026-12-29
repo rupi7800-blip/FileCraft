@@ -29,5 +29,9 @@ export function scrivi(chiave, cambi) {
 
 /** Dopo un salvataggio il file cambia dimensione (o nome): i segni lo seguono. */
 export function trasloca(vecchia, nuova) {
-  if (vecchia !== nuova && tutti()[vecchia]) scrivi(nuova, leggi(vecchia))
+  const elenco = tutti()
+  if (vecchia === nuova || !elenco[vecchia]) return
+  elenco[nuova] = elenco[vecchia]
+  delete elenco[vecchia]
+  localStorage.setItem(CHIAVE, JSON.stringify(elenco))
 }

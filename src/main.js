@@ -187,6 +187,7 @@ const adatta = () => esclusiva(async () => {
 async function ridimensiona(nuova) {
   const prima = scala
   const dove = corrente
+  const punto = posizione()
   const mio = file
   scala = Math.min(3, Math.max(0.15, Math.floor(nuova * 100 + 1e-6) / 100))
   // Le celle cambiate e non ancora salvate devono sopravvivere al ridisegno.
@@ -200,7 +201,8 @@ async function ridimensiona(nuova) {
   }
   if (file !== mio || !vista) return
   if (sospese) riportaCelle(sospese)
-  vaiA(dove, false)
+  if (punto) vaiAPosizione(punto)
+  else vaiA(dove, false)
 }
 
 function riportaCelle(sospese) {
@@ -327,11 +329,28 @@ function vaiAPosizione({ p, d }) {
   else f.scrollTop = d * f.scrollHeight
 }
 
+/** Cambia la disposizione delle pagine senza perdere il punto di lettura. */
+async function conservandoIlPunto(cambia) {
+  salvaPunto()
+  const punto = posizione()
+  const mio = file
+  segnando = false
+  try {
+    await cambia()
+  } finally {
+    if (file === mio && vista) {
+      if (punto) vaiAPosizione(punto)
+      segnando = true
+      ricordaPunto()
+    }
+  }
+}
+
 function salvaPunto() {
   clearTimeout(timerPunto)
   if (!segnando || !file || !vista) return
   const p = posizione()
-  if (p) segnalibri.scrivi(segnalibri.chiaveDi(file), { ultima: p })
+  if (p) segnalibri.scrivi(file.chiave, { ultima: p })
 }
 
 let timerPunto
@@ -344,7 +363,7 @@ function ricordaPunto() {
 pagine.addEventListener('scroll', ricordaPunto, { passive: true, capture: true })
 document.addEventListener('visibilitychange', () => document.hidden && salvaPunto())
 
-const segniDelFile = () => (file ? segnalibri.leggi(segnalibri.chiaveDi(file)).segni : [])
+const segniDelFile = () => (file ? segnalibri.leggi(file.chiave).segni : [])
 
 function aggiornaSegno() {
   const qui = segniDelFile().some(s => s.p === corrente)
@@ -358,7 +377,7 @@ function alternaSegno() {
   const segni = segniDelFile()
   const altri = segni.filter(s => s.p !== qui.p)
   const tolto = altri.length < segni.length
-  segnalibri.scrivi(segnalibri.chiaveDi(file), { segni: tolto ? altri : [...altri, qui].sort((a, b) => a.p - b.p) })
+  segnalibri.scrivi(file.chiave, { segni: tolto ? altri : [...altri, qui].sort((a, b) => a.p - b.p) })
   aggiornaSegno()
   avvisa(tolto ? 'Segnalibro tolto' : `Segnalibro a pagina ${qui.p + 1}`)
 }
@@ -379,7 +398,7 @@ function mostraSegni() {
         vaiAPosizione(segno)
       }),
       bottone('✕', () => {
-        segnalibri.scrivi(segnalibri.chiaveDi(file), { segni: segniDelFile().filter(s => s.p !== segno.p) })
+        segnalibri.scrivi(file.chiave, { segni: segniDelFile().filter(s => s.p !== segno.p) })
         aggiornaSegno()
         mostraSegni()
       })
@@ -400,6 +419,7 @@ async function mostra(nuovo) {
   if (!formato) return avvisa('Questo tipo di file non è ancora gestito')
   if (file && !chiudi()) return
   file = { ...nuovo, formato }
+  file.chiave = segnalibri.chiaveDi(file)
   corrente = 0
   scala = 1
   adattata = false
@@ -424,7 +444,7 @@ async function mostra(nuovo) {
     if (file !== mio) return
     pagine.scrollTo(0, 0)
     ricorda(file)
-    const { ultima } = segnalibri.leggi(segnalibri.chiaveDi(file))
+    const { ultima } = segnalibri.leggi(file.chiave)
     if (ultima && (ultima.p > 0 || ultima.d > 0.02)) {
       vaiAPosizione(ultima)
       avvisa(`Riprendo da pagina ${corrente + 1}`)
@@ -568,6 +588,10 @@ function mostraUscita() {
 
 async function entraModo(nome) {
   if (modifica) return avvisa('Prima chiudi la modifica con "Fine"')
+  await conservandoIlPunto(() => disponiModo(nome))
+}
+
+async function disponiModo(nome) {
   fermaVoce()
   // Lo stato cambia subito, senza attese in mezzo: l'ultimo tocco vince sempre.
   if (!modo && !daRipristinare) scalaPrima = scala
@@ -604,6 +628,12 @@ function esciLuce() {
 /** ridisegna = false quando il documento sta per essere chiuso. */
 async function esciModo(ridisegna = true) {
   if (!modo) return
+  // Se il documento sta per chiudersi, il punto è già stato salvato.
+  if (!ridisegna) return lasciaModo(false)
+  await conservandoIlPunto(() => lasciaModo(true))
+}
+
+async function lasciaModo(ridisegna) {
   esciLuce()
   modo = null
   document.body.classList.remove('lettura', 'libro')
@@ -832,7 +862,6 @@ const salva = (prepara, copia) => esclusiva(() => salvaOra(prepara, copia))
 async function salvaOra(prepara, copia) {
   const dati = await prepara()
   if (!dati) return
-  const primaDiSalvare = segnalibri.chiaveDi(file)
   if (copia) {
     const nome = file.nome.replace(/(\.[^.]+)?$/, ' (modificato)$1')
     const uri = await ponte.salvaCome(nome, mimeDi(file.nome), dati)
@@ -848,7 +877,9 @@ async function salvaOra(prepara, copia) {
     await ponte.salva(file.uri, dati)
   }
   file.dati = dati
-  segnalibri.trasloca(primaDiSalvare, segnalibri.chiaveDi(file))
+  const nuovaChiave = segnalibri.chiaveDi(file)
+  segnalibri.trasloca(file.chiave, nuovaChiave)
+  file.chiave = nuovaChiave
   sporco = false
   annulla = []
   avvisa(copia ? 'Copia salvata' : 'Salvato')

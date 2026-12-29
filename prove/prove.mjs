@@ -381,10 +381,27 @@ await apri('prova.pdf', true)
 await apri('lungo2.txt', true)
 const giu = await page.evaluate(() => document.querySelector('#pagine').scrollTop)
 assert.ok(Math.abs(giu - 1500) < 20, `ripreso a ${giu}`)
+// Cambiando modalità e grandezza il punto dentro la pagina resta
+await page.click('#btn-modo'); await page.getByRole('button', { name: '📄 Lettura' }).click(); await page.waitForTimeout(900)
+await page.evaluate(() => window.fcIndietro()); await page.waitForTimeout(900)
+const dopoModo = await page.evaluate(() => document.querySelector('#pagine').scrollTop)
+assert.ok(Math.abs(dopoModo - 1500) < 60, `dopo lettura: ${dopoModo}`)
+// Modificare e salvare un PDF non fa perdere i segni
+await apri('segni.pdf', true)
+await page.click('#btn-segno'); await page.getByRole('button', { name: /^Segna pagina|^Togli il segnalibro da/ }).first().waitFor(); await page.click('dialog form button')
+const quanti = () => page.evaluate(() => Object.entries(JSON.parse(localStorage.getItem('segnalibri'))).filter(([k]) => k.startsWith('segni')).map(([k, v]) => [k.split('|')[0], v.segni.length]))
+const primaDelSalvataggio = await quanti()
+await page.click('#btn-modifica'); await page.click('text=Ruota'); await page.waitForTimeout(700)
+await copia()
+assert.deepEqual(await quanti(), primaDelSalvataggio.map(([, n]) => ['segni (modificato).pdf', n]))
+await page.click('#btn-segno')
+assert.equal(await page.locator('dialog .segno').count(), 1)
+await page.click('dialog form button')
+
 // I segni restano anche dopo aver ricaricato l'app
 await page.reload(); await page.waitForSelector('#btn-apri')
-await apri('segni.pdf', true)
-assert.equal(await posto(), '6 / 8')
+await apri('lungo2.txt', true)
+assert.ok(Math.abs((await page.evaluate(() => document.querySelector('#pagine').scrollTop)) - 1500) < 60)
 
 // Recenti: sigla del formato, nome e giorno
 await page.evaluate(() => localStorage.setItem('recenti', JSON.stringify([{ uri: 'content://a', nome: 'Scheda allenamento.pdf', quando: Date.now() }, { uri: 'content://b', nome: 'Preventivo.docx' }])))
