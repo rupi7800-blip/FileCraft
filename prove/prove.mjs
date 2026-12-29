@@ -393,7 +393,7 @@ const quanti = () => page.evaluate(() => Object.entries(JSON.parse(localStorage.
 const primaDelSalvataggio = await quanti()
 await page.click('#btn-modifica'); await page.click('text=Ruota'); await page.waitForTimeout(700)
 await copia()
-assert.deepEqual(await quanti(), primaDelSalvataggio.map(([, n]) => ['segni (modificato).pdf', n]))
+assert.deepEqual((await quanti()).sort(), primaDelSalvataggio.flatMap(([, n]) => [['segni (modificato).pdf', n], ['segni.pdf', n]]).sort())
 await page.click('#btn-segno')
 assert.equal(await page.locator('dialog .segno').count(), 1)
 await page.click('dialog form button')

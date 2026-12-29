@@ -19,19 +19,28 @@ export function leggi(chiave) {
   return { ultima: s?.ultima ?? null, segni: s?.segni ?? [] }
 }
 
+// Memoria piena o non disponibile: si perde il segno, mai il salvataggio del documento.
+function conserva(elenco) {
+  try {
+    localStorage.setItem(CHIAVE, JSON.stringify(elenco))
+  } catch (e) {
+    console.warn(e)
+  }
+}
+
 export function scrivi(chiave, cambi) {
   const elenco = tutti()
   elenco[chiave] = { ...leggi(chiave), ...cambi, quando: Date.now() }
   // Si tengono solo i file usati più di recente.
   const tenuti = Object.entries(elenco).sort((a, b) => b[1].quando - a[1].quando).slice(0, MASSIMO)
-  localStorage.setItem(CHIAVE, JSON.stringify(Object.fromEntries(tenuti)))
+  conserva(Object.fromEntries(tenuti))
 }
 
-/** Dopo un salvataggio il file cambia dimensione (o nome): i segni lo seguono. */
-export function trasloca(vecchia, nuova) {
+/** Dopo un salvataggio il file cambia dimensione (o nome): i segni lo seguono. Una copia li duplica. */
+export function trasloca(vecchia, nuova, copia = false) {
   const elenco = tutti()
   if (vecchia === nuova || !elenco[vecchia]) return
   elenco[nuova] = elenco[vecchia]
-  delete elenco[vecchia]
-  localStorage.setItem(CHIAVE, JSON.stringify(elenco))
+  if (!copia) delete elenco[vecchia]
+  conserva(elenco)
 }

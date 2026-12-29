@@ -878,7 +878,7 @@ async function salvaOra(prepara, copia) {
   }
   file.dati = dati
   const nuovaChiave = segnalibri.chiaveDi(file)
-  segnalibri.trasloca(file.chiave, nuovaChiave)
+  segnalibri.trasloca(file.chiave, nuovaChiave, copia)
   file.chiave = nuovaChiave
   sporco = false
   annulla = []
